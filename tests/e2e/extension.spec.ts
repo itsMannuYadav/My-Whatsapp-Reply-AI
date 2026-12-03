@@ -128,11 +128,16 @@ test.describe.serial('My WhatsApp Reply AI', () => {
     const root = panel(page);
     await expect(root.locator('.fab')).toBeVisible();
 
+    // Alt+R right after switching chats (before the extension's layout loop notices the switch)
+    // must still make exactly one request, for the new chat.
     await page.locator('.chat-item[data-chat="trip"]').click();
     await page.locator('footer [contenteditable="true"]').click();
+    const requestsBefore = completions().length;
     await page.keyboard.press('Alt+R');
     const cards = root.locator('.card:not(.skeleton)');
     await expect(cards.nth(0).locator('.reply')).toHaveText('main le aaunga snacks 😎 chips + maggi done');
+    await page.waitForTimeout(1200);
+    expect(completions().length - requestsBefore, 'one request per Alt+R').toBe(1);
     expect(completions().at(-1)?.body?.messages?.at(-1)?.content).toContain('Priya: who is bringing snacks for the train? 😋');
 
     // A half-typed draft gets replaced by Alt+2; Undo in the toast brings the draft back.

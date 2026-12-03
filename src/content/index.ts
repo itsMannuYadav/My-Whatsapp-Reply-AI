@@ -198,6 +198,15 @@ function start(): void {
       showNoKey();
       return;
     }
+    // The user switched chats moments ago and the layout loop hasn't noticed yet: sync first.
+    // onChatChanged() requests suggestions itself when the panel is open, so this avoids a
+    // duplicate request (and a wasted one on Groq's free quota).
+    const sig = wa.chatSignature();
+    if (sig !== chatSig) {
+      chatSig = sig;
+      await onChatChanged();
+      return;
+    }
     const snap = currentSnapshot(Math.min(60, (settings?.contextMessages ?? 16) + 10));
     if (!snap) return;
     const seq = ++requestSeq;

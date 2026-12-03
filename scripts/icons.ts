@@ -10,12 +10,14 @@
  *   assets/store/promo-small-440x280.png     small promo tile
  *   assets/store/promo-marquee-1400x560.png  marquee promo tile
  *   website/public/icon.svg, website/src/app/icon.svg, website/public/og.png
+ *   website/src/components/icon-data.ts      the UI icon set (src/ui/icons.ts) for the website
  *
  * Usage: node scripts/icons.ts
  */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Resvg } from '@resvg/resvg-js';
+import { ICON_NAMES, iconShapes } from '../src/ui/icons.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 const ICONS = join(ROOT, 'assets/icons');
@@ -119,6 +121,20 @@ function main(): void {
     );
     const og = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="#0E0C1D"/>${inner}</svg>`;
     render(og, 1200, join(site, 'public/og.png'));
+
+    // The extension's UI icons, so the website and the extension share one icon set.
+    const shapes = Object.fromEntries(ICON_NAMES.map((name) => [name, iconShapes(name)]));
+    writeFileSync(
+      join(site, 'src/components/icon-data.ts'),
+      [
+        '// Generated from src/ui/icons.ts (Lucide-style shapes, ISC licence) so the website and the extension share one icon set.',
+        '// Do not edit: run `npm run icons` in the repository root.',
+        `export const ICONS = ${JSON.stringify(shapes, null, 2)} as const satisfies Record<string, readonly (readonly [string, Record<string, string>])[]>;`,
+        '',
+        'export type IconName = keyof typeof ICONS;',
+        '',
+      ].join('\n'),
+    );
   }
   console.log('[icons] wrote icons, store graphics and website icons');
 }

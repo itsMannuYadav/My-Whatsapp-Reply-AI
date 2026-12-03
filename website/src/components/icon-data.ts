@@ -1,4 +1,5 @@
 // Generated from src/ui/icons.ts (Lucide-style shapes, ISC licence) so the website and the extension share one icon set.
+// Do not edit: run `npm run icons` in the repository root.
 export const ICONS = {
   "sparkles": [
     [

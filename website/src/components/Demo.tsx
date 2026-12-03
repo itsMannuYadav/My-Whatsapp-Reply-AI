@@ -25,7 +25,11 @@ const SCENARIOS: Scenario[] = [
     name: 'Rahul',
     sub: 'online',
     color: '#f59e0b',
-    earlier: [{ me: true, text: 'acha sun, tickets tu book kar dega na?' }],
+    earlier: [
+      { me: false, text: 'bhai kal free hai?' },
+      { me: true, text: 'haan bol, kya scene hai' },
+      { me: true, text: 'acha sun, tickets tu book kar dega na?' },
+    ],
     incoming: ['kal movie chal rahe ho? 🍿', 'tickets 7 baje ke hain'],
     tone: '✨ Auto',
     understanding: 'Rahul is asking if you’re in for the 7 pm movie',
@@ -42,7 +46,10 @@ const SCENARIOS: Scenario[] = [
     name: 'Mummy',
     sub: 'last seen today',
     color: '#ec4899',
-    earlier: [{ me: true, text: 'office pahunch gaya mummy' }],
+    earlier: [
+      { me: false, text: 'pahunch gaye?' },
+      { me: true, text: 'haan mummy, office pahunch gaya' },
+    ],
     incoming: ['beta khana kha liya? 🍲', 'time pe kha lena'],
     tone: '🤗 Caring',
     understanding: 'Mom is checking whether you have eaten',
@@ -59,7 +66,10 @@ const SCENARIOS: Scenario[] = [
     name: 'Meera (Work)',
     sub: 'typing…',
     color: '#8b5cf6',
-    earlier: [{ me: true, text: 'Sure, sending the deck tonight.' }],
+    earlier: [
+      { me: false, text: 'Hi! Could you share the final deck?' },
+      { me: true, text: 'Sure, sending it tonight.' },
+    ],
     incoming: ['Thanks! Also, can we move tomorrow’s call to 11 am?'],
     tone: '💼 Professional',
     understanding: 'Meera wants to move tomorrow’s call to 11 am',
@@ -121,9 +131,9 @@ export function Demo() {
 
   return (
     <div ref={ref} className="relative">
-      <div className="card relative overflow-hidden rounded-[1.6rem] shadow-[var(--shadow-lift)]" role="img" aria-label={`Demo: ${s.understanding}. Reply AI suggests three replies, such as “${reply}”.`}>
+      <div className="card relative flex h-[640px] flex-col overflow-hidden rounded-[1.6rem] shadow-[var(--shadow-lift)] sm:h-[540px]" role="img" aria-label={`Demo: ${s.understanding}. Reply AI suggests three replies, such as “${reply}”.`}>
         {/* header */}
-        <div className="flex items-center gap-3 border-b border-line bg-surface px-4 py-3">
+        <div className="flex shrink-0 items-center gap-3 border-b border-line bg-surface px-4 py-3">
           <div className="grid size-9 place-items-center rounded-full text-sm font-bold text-white" style={{ background: s.color }}>
             {s.name[0]}
           </div>
@@ -139,7 +149,7 @@ export function Demo() {
         </div>
 
         {/* messages */}
-        <div className="relative flex h-[clamp(390px,52vw,430px)] flex-col justify-end gap-1.5 overflow-hidden bg-surface-2 px-4 pt-4 pb-3">
+        <div className="relative flex min-h-0 flex-1 flex-col justify-end gap-1.5 overflow-hidden bg-surface-2 px-4 pt-4 pb-3">
           <div className="flex flex-col gap-1.5">
             {s.earlier.map((m, i) => (
               <Bubble key={`e${index}-${i}`} me={m.me} text={m.text} />
@@ -199,7 +209,7 @@ export function Demo() {
               animate={{ height: 'auto', opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
               transition={{ duration: 0.45, ease: EASE }}
-              className="overflow-hidden border-t border-line bg-surface"
+              className="shrink-0 overflow-hidden border-t border-line bg-surface"
             >
               <div className="px-3 pt-3 pb-3">
                 <div className="mb-2.5 flex items-center gap-2 text-xs">
@@ -249,7 +259,7 @@ export function Demo() {
         </AnimatePresence>
 
         {/* composer */}
-        <div className="flex items-center gap-2.5 border-t border-line bg-surface px-3 py-2.5">
+        <div className="flex shrink-0 items-center gap-2.5 border-t border-line bg-surface px-3 py-2.5">
           <div className="min-h-10 flex-1 truncate rounded-xl bg-surface-2 px-3.5 py-2.5 text-sm">
             {composer ? (
               <span>

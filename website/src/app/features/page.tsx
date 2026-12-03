@@ -69,7 +69,7 @@ export default function Features() {
           </ul>
         </Row>
 
-        <Row eyebrow="Continuous learning" icon="history" title="Every edit makes it better" shot="/shots/16-rate-limit.png" alt="The panel explaining a short Groq cool-down and retrying automatically">
+        <Row eyebrow="Continuous learning" icon="history" title="Every edit makes it better" shot="/shots/12-chat-inserted.png" alt="A suggestion inserted into the message box, ready to edit or send">
           <p>When you change a suggestion before sending (dropping the full stop, swapping “okay” for “ok”, making it shorter), Reply AI notices and does it that way next time.</p>
           <ul className="space-y-2">
             <Check>Messages you send yourself become new examples</Check>

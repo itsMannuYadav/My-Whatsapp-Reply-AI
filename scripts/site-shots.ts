@@ -60,14 +60,14 @@ try {
         if (r.status() >= 400 && path !== '/nope/') errors.push(`${label} ${path}: ${r.status()} ${r.url()}`);
       });
       page.on('console', (m) => {
-        if (m.type() === 'error') errors.push(`${label} ${path}: ${m.text()}`);
+        if (m.type() === 'error' && path !== '/nope/') errors.push(`${label} ${path}: ${m.text()}`);
       });
       await page.goto(`http://127.0.0.1:4319${path}`, { waitUntil: 'networkidle' });
       // Scroll through so reveal-on-scroll sections render, then let the hero demo reach its suggestions.
       await page.evaluate(async () => {
-        for (let y = 0; y < document.body.scrollHeight; y += 500) {
+        for (let y = 0; y < document.body.scrollHeight; y += 300) {
           window.scrollTo(0, y);
-          await new Promise((r) => setTimeout(r, 60));
+          await new Promise((r) => setTimeout(r, 160));
         }
         window.scrollTo(0, 0);
       });

@@ -70,8 +70,18 @@ const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
+export const ICON_NAMES = Object.keys(ICONS) as IconName[];
+
 const TAG_RE = /<(\w+)((?:\s+[\w-]+="[^"]*")*)\s*\/>/g;
 const ATTR_RE = /([\w-]+)="([^"]*)"/g;
+
+/** An icon's shapes as [tag, attributes] pairs. Also used to generate the website's copy of the set. */
+export function iconShapes(name: IconName): [string, Record<string, string>][] {
+  return [...ICONS[name].matchAll(TAG_RE)].map((m) => [
+    m[1] as string,
+    Object.fromEntries([...(m[2] ?? '').matchAll(ATTR_RE)].map((a) => [a[1] as string, a[2] as string])),
+  ]);
+}
 
 export function icon(name: IconName, size = 16, strokeWidth = 2): SVGSVGElement {
   const svg = document.createElementNS(NS, 'svg');
@@ -86,9 +96,9 @@ export function icon(name: IconName, size = 16, strokeWidth = 2): SVGSVGElement 
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
   svg.classList.add('icon');
-  for (const m of ICONS[name].matchAll(TAG_RE)) {
-    const el = document.createElementNS(NS, m[1] as string);
-    for (const a of (m[2] ?? '').matchAll(ATTR_RE)) el.setAttribute(a[1] as string, a[2] as string);
+  for (const [tag, attrs] of iconShapes(name)) {
+    const el = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
     svg.appendChild(el);
   }
   return svg;
