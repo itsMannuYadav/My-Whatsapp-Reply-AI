@@ -1,0 +1,52 @@
+{
+  "manifest_version": 3,
+  "name": "My WhatsApp Reply AI",
+  "short_name": "Reply AI",
+  "version": "0.0.0",
+  "description": "Smart reply suggestions on WhatsApp Web that sound exactly like you. Learns your tone, Hinglish & emojis. Free with Groq.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "My WhatsApp Reply AI",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://web.whatsapp.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "permissions": ["storage"],
+  "host_permissions": ["https://api.groq.com/*"],
+  "commands": {
+    "suggest-replies": {
+      "suggested_key": {
+        "default": "Alt+Shift+R",
+        "mac": "Alt+Shift+R"
+      },
+      "description": "Suggest replies for the open WhatsApp chat"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+  },
+  "minimum_chrome_version": "120"
+}

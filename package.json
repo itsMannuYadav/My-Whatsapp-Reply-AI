@@ -1,0 +1,42 @@
+{
+  "name": "my-whatsapp-reply-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "My WhatsApp Reply AI: personalised, human-like reply suggestions for WhatsApp Web that sound exactly like you. Chrome extension (Manifest V3) powered by Groq.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node scripts/build.ts --dev --watch",
+    "build": "node scripts/build.ts",
+    "build:dev": "node scripts/build.ts --dev",
+    "icons": "node scripts/icons.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:e2e": "node scripts/build.ts --e2e && playwright test",
+    "screenshots": "node scripts/build.ts && node scripts/screenshots.ts",
+    "package": "node scripts/build.ts && node scripts/package.ts",
+    "verify": "npm run typecheck && npm run lint && npm test && npm run test:e2e && node scripts/package.ts",
+    "website:dev": "npm --prefix website run dev",
+    "website:build": "npm --prefix website run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.63.0",
+    "@resvg/resvg-js": "2.6.2",
+    "@types/chrome": "0.3.0",
+    "@types/node": "24.13.6",
+    "esbuild": "0.28.2",
+    "eslint": "10.11.0",
+    "fflate": "0.8.3",
+    "globals": "17.12.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.70.1",
+    "vitest": "5.0.1"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}

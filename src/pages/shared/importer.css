@@ -1,0 +1,76 @@
+.importer {
+  display: grid;
+  gap: 12px;
+}
+
+.importer .how summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--brand-ink);
+  font-size: 13px;
+}
+
+.importer .how ol {
+  margin: 10px 0 0;
+  padding-left: 20px;
+  color: var(--muted);
+  font-size: 13px;
+  display: grid;
+  gap: 4px;
+}
+
+.import-summary {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.import-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.import-head .icon-wrap,
+.import-done .icon-wrap {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--brand-ink);
+}
+
+.import-done .icon-wrap.ok {
+  background: var(--mint-soft);
+  color: var(--mint);
+}
+
+.import-summary .label {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.import-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.import-done {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--mint-soft);
+}
+
+.import-done > div:nth-child(2) {
+  flex: 1;
+}

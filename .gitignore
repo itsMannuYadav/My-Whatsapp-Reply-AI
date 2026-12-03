@@ -1,0 +1,31 @@
+# dependencies
+node_modules/
+website/node_modules/
+
+# build output
+dist/
+dist-e2e/
+release/
+website/.next/
+website/out/
+*.tsbuildinfo
+website/next-env.d.ts
+
+# test output
+test-results/
+playwright-report/
+reports/
+
+# env / secrets
+.env*
+!.env.example
+*.pem
+
+# editor / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# logs
+npm-debug.log*
