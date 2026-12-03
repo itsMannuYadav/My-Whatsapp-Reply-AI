@@ -68,7 +68,12 @@ My WhatsApp Reply AI is an independent project, not affiliated with, endorsed by
 | Small promo tile | `promo-small-440x280.png` | 440×280 |
 | Marquee promo tile | `promo-marquee-1400x560.png` | 1400×560 |
 
-**Official URL / Homepage:** `https://replyai.mannuyadav.me/` · **Support URL:** `https://replyai.mannuyadav.me/faq/`
+**Homepage URL:** `https://replyai.mannuyadav.me/` · **Support URL:** `https://replyai.mannuyadav.me/faq/`
+
+**Official URL:** leave as *None* unless `replyai.mannuyadav.me` is verified for your account in
+Google Search Console (the dropdown only lists verified sites).
+
+**Mature content:** No.
 
 ## Privacy practices tab
 
@@ -76,13 +81,21 @@ My WhatsApp Reply AI is an independent project, not affiliated with, endorsed by
 
 > Suggests personalised replies for the conversation open in WhatsApp Web, written in the user's own texting style, which the user can insert into the message box and send themselves.
 
-**Permission justifications:**
+**Permission justifications** (the dashboard shows one box per item):
 
-| Permission | Justification |
-| --- | --- |
-| `storage` | Saves the user's settings, their style profile (learned only with consent), per-chat preferences and their encrypted Groq API key locally in the browser. |
-| Host permission `https://api.groq.com/*` | Sends the open conversation (with personal details masked) and the user's style notes to Groq's API, using the user's own API key, to generate reply suggestions. This is the extension's only network destination. |
-| Content script on `https://web.whatsapp.com/*` | Reads the conversation that is open on screen when the user asks for suggestions, shows the suggestion panel above the message box, and inserts the reply the user picks into the message box. It never sends messages. |
+**storage justification**
+
+```
+Saves the user's settings, their style profile (learned only with consent), per-chat preferences and their encrypted Groq API key locally in the browser. Nothing is stored on any server.
+```
+
+**Host permission justification** (covers both `https://api.groq.com/*` and the content script on
+`https://web.whatsapp.com/*`)
+
+```
+web.whatsapp.com: the content script reads the conversation that is open on screen when the user asks for suggestions, shows the suggestion panel above the message box, and inserts the reply the user picks into the message box. It never sends messages.
+api.groq.com: the open conversation (with personal details masked) and the user's style notes are sent to Groq's API with the user's own API key to generate the reply suggestions. This is the extension's only network destination.
+```
 
 **Remote code:** No, I am not using remote code. All JavaScript is packaged in the extension; the only network requests are JSON API calls to api.groq.com.
 
@@ -102,7 +115,7 @@ Certify all three statements:
 
 ## Distribution tab
 
-- Visibility: Public (or Unlisted while friends test it)
+- Visibility: Public
 - Regions: All regions
 - Pricing: Free
 
