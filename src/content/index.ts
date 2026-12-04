@@ -36,6 +36,8 @@ function start(): void {
   let contact: ContactProfile | null = null;
   let tone: Tone = 'auto';
   let lastMessageId = '';
+  /** Whether that newest message came from them (not Me). */
+  let lastIncoming = false;
   let result: SuggestionResult | null = null;
   /** Id of the newest message the current result answers. */
   let resultFor = '';
@@ -168,6 +170,7 @@ function start(): void {
     }
     chat = { chatKey: snap.chatKey, nameKey: snap.nameKey, name: snap.chatName, isGroup: snap.isGroup };
     lastMessageId = snap.messages[snap.messages.length - 1]?.id ?? '';
+    lastIncoming = snap.messages[snap.messages.length - 1]?.fromMe === false;
     replySeen = wa.replyKey();
     contact = null;
     try {
@@ -218,8 +221,8 @@ function start(): void {
     const id = lastRow?.dataset.id ?? '';
     if (!id || id === lastMessageId) return;
     lastMessageId = id;
-    const incoming = id.startsWith('false_');
-    if (!incoming) return;
+    lastIncoming = lastRow !== undefined && !wa.isOutgoing(lastRow);
+    if (!lastIncoming) return;
     if (contact?.excluded) return;
     // A new message from them: the current suggestions are stale.
     if (settings?.autoSuggest === 'always' || (settings?.autoSuggest === 'panel-open' && panel.isOpen())) {
@@ -472,11 +475,19 @@ function start(): void {
       }
       const { next, waiting } = wa.nextWaitingChat(chat?.name ?? '');
       if (!next) return;
-      panel.showToast(`Sent · ${waiting} chat${waiting === 1 ? '' : 's'} waiting`, { label: `Next: ${next.name.slice(0, 18)} (Alt+N)`, run: nextChat }, 4500);
+      panel.showToast(`Sent · ${waiting} chat${waiting === 1 ? '' : 's'} waiting`, { label: `Next: ${Array.from(next.name).slice(0, 18).join('')} (Alt+N)`, run: nextChat }, 4500);
     }, 900);
   }
 
   async function insert(index: number): Promise<void> {
+    // The chat changed moments ago (Alt+N, a click in the chat list) and the layout loop hasn't
+    // noticed yet: the suggestions on screen are for the previous chat, so don't put one in this one.
+    const sig = wa.chatSignature();
+    if (sig !== chatSig) {
+      chatSig = sig;
+      await onChatChanged();
+      return;
+    }
     const s = result?.suggestions[index];
     if (!s || !chat) return;
     const previous = wa.readComposer();
@@ -741,7 +752,7 @@ function start(): void {
       if (dead || !settings?.enabled) return;
       const target = e.target instanceof Element ? e.target : null;
       const footer = wa.getFooter();
-      if (target && footer?.contains(target) && target.closest(wa.SELECTORS.sendButton)) captureOutgoing();
+      if (target && footer?.contains(target) && wa.isSendButton(target)) captureOutgoing();
     },
     true,
   );
@@ -771,7 +782,7 @@ function start(): void {
       attachObserver(main);
       const r = footer.getBoundingClientRect();
       const width = Math.max(300, Math.min(r.width - 24, 920));
-      panel.place({ left: r.left + (r.width - width) / 2, width, bottom: window.innerHeight - r.top + 10 });
+      panel.place({ left: r.left + (r.width - width) / 2, width, bottom: window.innerHeight - wa.footerTop(footer) + 10 });
       reserveSpace(main, panel.coverage());
       if (themeTick++ % 4 === 0) panel.setTheme(wa.isDarkTheme());
       if (themeTick % 5 === 0) {
@@ -852,7 +863,7 @@ function start(): void {
 
   // Results that answer an older message are stale once a new one arrives.
   window.setInterval(() => {
-    if (result && resultFor && lastMessageId && resultFor !== lastMessageId && lastMessageId.startsWith('false_') && !generating) {
+    if (result && resultFor && lastMessageId && resultFor !== lastMessageId && lastIncoming && !generating) {
       if (!panel.isOpen()) panel.setBadge('new');
     }
   }, 2000);

@@ -7,10 +7,12 @@ import {
   buildSummaryPrompt,
   countAsks,
   formatGuide,
+  forReader,
   pendingKind,
   pendingMessages,
   pickContext,
   replyTargets,
+  summaryForReader,
   type ReplyPromptInput,
 } from '../../src/shared/prompt.ts';
 import { maskPII } from '../../src/shared/privacy.ts';
@@ -326,6 +328,25 @@ describe('buildSummaryPrompt', () => {
     expect(big.estimatedTokens).toBeLessThanOrEqual(3000);
     expect(big.count).toBeLessThan(messages.length);
     expect(big.messages[1]!.content).toContain('number 299');
+  });
+
+  it('asks for text that calls the user “you” and the contact by name, never Me or Them', () => {
+    const one = buildSummaryPrompt({ snapshot: { chatKey: 'c', nameKey: 'c', chatName: 'Rahul', isGroup: false, messages: convo }, names: [], maskPII: false });
+    expect(one.messages[0]!.content).toContain('say "you" for Me and "Rahul" for Them');
+    const group = buildSummaryPrompt({ snapshot: { chatKey: 'g', nameKey: 'g', chatName: 'Trip', isGroup: true, messages: convo }, names: [], maskPII: false });
+    expect(group.messages[0]!.content).toContain('say "you" for Me');
+    expect(group.messages[0]!.content).not.toContain('for Them');
+  });
+
+  it('rewrites the prompts’ Me and Them labels in text shown to the user', () => {
+    const one = { chatName: 'Rahul', isGroup: false };
+    expect(forReader('Me is asked about Zoom recordings', one)).toBe('You are asked about Zoom recordings');
+    expect(forReader('Them asks if Me wants to come; Me said yes', one)).toBe('Rahul asks if you want to come; you said yes');
+    expect(forReader('Them wants Me\'s notes. Me has to reply', one)).toBe('Rahul wants your notes. You have to reply');
+    expect(forReader('Google Meet me recordings milti hain', one)).toBe('Google Meet me recordings milti hain');
+    expect(forReader('Them asks about the trip', { chatName: 'Trip', isGroup: true })).toBe('Them asks about the trip');
+    const parts = summaryForReader({ gist: ['Me sent a photo'], forYou: ['Them: Me kal aa raha?'], todo: ['Them pays Me ₹500'] }, one);
+    expect(parts).toEqual({ gist: ['You sent a photo'], forYou: ['Rahul: Me kal aa raha?'], todo: ['Rahul pays you ₹500'] });
   });
 });
 

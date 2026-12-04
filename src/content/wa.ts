@@ -7,7 +7,66 @@ import { jidKeyOf, nameKeyOf } from '../shared/learning.ts';
 import { canonical, similarity } from '../shared/text.ts';
 import type { ChatMessage, ChatSnapshot, Quote, ReplyTarget } from '../shared/types.ts';
 
-const ROW_ID = /^(true|false)_/;
+/** Older WhatsApp message ids: "true_<chat id>_<id>" for Me's messages, "false_…" for theirs. */
+const LEGACY_ID = /^(true|false)_/;
+/** Newer ones are just the message's own id (hex), on an element inside the list's [role=row]. */
+const BARE_ID = /^[0-9A-Za-z_-]{8,}$/;
+
+/** A message row: an element carrying WhatsApp's id for one message. */
+function isMessageRow(el: HTMLElement | null | undefined): el is HTMLElement {
+  const id = el?.dataset.id ?? '';
+  if (LEGACY_ID.test(id)) return true;
+  return BARE_ID.test(id) && el?.closest('[role="row"]') !== null;
+}
+
+/** WhatsApp names its icons in data-icon (older pages) or in the SVG's <title> (newer ones). */
+function iconNames(root: Element): string[] {
+  const out: string[] = [];
+  for (const el of root.querySelectorAll('[data-icon]')) out.push(el.getAttribute('data-icon') ?? '');
+  for (const t of root.querySelectorAll('svg title')) out.push(t.textContent ?? '');
+  return out;
+}
+
+function hasIcon(root: Element, re: RegExp): boolean {
+  return iconNames(root).some((n) => re.test(n));
+}
+
+/** WhatsApp labels the user's own messages "You" (when quoting them, and for screen readers). */
+const YOU = /^(you|आप)$/i;
+
+/**
+ * Whether Me sent this message. Older ids say so; newer pages give Me's bubbles an outgoing tail and
+ * delivery ticks, theirs an incoming tail or the author's name, and Me's sit on the other side.
+ */
+export function isOutgoing(row: HTMLElement): boolean {
+  const id = row.dataset.id ?? '';
+  if (LEGACY_ID.test(id)) return id.startsWith('true_');
+  const quoted = (el: Element): boolean => el.closest(SELECTORS.quoted) !== null;
+  const has = (sel: string): boolean => Array.from(row.querySelectorAll(sel)).some((el) => !quoted(el));
+  if (has('[data-testid="tail-out"], .message-out')) return true;
+  if (has('[data-testid="tail-in"], .message-in, [data-testid="author"]')) return false;
+  if (Array.from(row.querySelectorAll('[aria-label]')).some((el) => !quoted(el) && YOU.test((el.getAttribute('aria-label') ?? '').replace(/:\s*$/, '').trim()))) return true;
+  const meta = row.querySelector('[data-testid="msg-meta"]');
+  if (meta && hasIcon(meta, /read|deliver|sent|check|clock|pending|msg-time/i)) return true;
+  // Layout: Me's bubbles sit on the right (on the left in right-to-left layouts).
+  const bubble = row.querySelector<HTMLElement>('[data-testid="msg-container"]') ?? row;
+  const area = (row.closest<HTMLElement>('[role="row"]') ?? row.parentElement ?? row).getBoundingClientRect();
+  const b = bubble.getBoundingClientRect();
+  if (b.width === 0 || area.width === 0) return false;
+  const right = b.left + b.width / 2 > area.left + area.width / 2;
+  return document.dir === 'rtl' ? !right : right;
+}
+
+/** A group chat: its header offers "Group info", or messages name their authors. */
+function isGroupChat(main: HTMLElement | null, rows: readonly HTMLElement[]): boolean {
+  const header = main?.querySelector(SELECTORS.header);
+  for (const el of header?.querySelectorAll('[aria-label]') ?? []) {
+    const label = el.getAttribute('aria-label') ?? '';
+    if (/\b(group|community)\b|समूह/i.test(label)) return true;
+    if (/\b(contact|business|profile) (info|details)\b/i.test(label)) return false;
+  }
+  return rows.some((r) => r.querySelector('[data-testid="author"]') !== null);
+}
 
 export const SELECTORS = {
   main: '#main',
@@ -27,6 +86,27 @@ export function getMain(): HTMLElement | null {
 
 export function getFooter(main: HTMLElement | null = getMain()): HTMLElement | null {
   return main?.querySelector<HTMLElement>(SELECTORS.footer) ?? null;
+}
+
+/** The click landed on WhatsApp's Send button (labelled "Send" only in English; its icon is ic-send-…). */
+export function isSendButton(target: Element): boolean {
+  if (target.closest(SELECTORS.sendButton)) return true;
+  const button = target.closest('button, [role="button"]');
+  return button !== null && hasIcon(button, /(^|-)send($|-)/i);
+}
+
+/**
+ * Where the message box area starts on screen. WhatsApp draws the Reply preview (and link
+ * previews) in a layer that sticks out above the footer's own box, so the footer's top alone
+ * would put the panel over them.
+ */
+export function footerTop(footer: HTMLElement): number {
+  let top = footer.getBoundingClientRect().top;
+  for (const el of footer.querySelectorAll<HTMLElement>(`[data-testid="popup_panel"], ${SELECTORS.quoted}`)) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0 && r.height <= 240 && r.top < top) top = r.top;
+  }
+  return top;
 }
 
 export function getComposer(main: HTMLElement | null = getMain()): HTMLElement | null {
@@ -82,11 +162,8 @@ export function nodeText(root: Node, skip?: (el: Element) => boolean): string {
 
 /** Message rows currently rendered in the open chat, oldest first, outermost elements only. */
 export function getRows(main: HTMLElement): HTMLElement[] {
-  const all = Array.from(main.querySelectorAll<HTMLElement>(SELECTORS.row)).filter((el) => ROW_ID.test(el.dataset.id ?? ''));
-  return all.filter((el) => {
-    const parent = el.parentElement?.closest<HTMLElement>(SELECTORS.row);
-    return !parent || !ROW_ID.test(parent.dataset.id ?? '');
-  });
+  const all = Array.from(main.querySelectorAll<HTMLElement>(SELECTORS.row)).filter(isMessageRow);
+  return all.filter((el) => !isMessageRow(el.parentElement?.closest<HTMLElement>(SELECTORS.row)));
 }
 
 /** The message row an element belongs to (the outermost one), or null outside the messages. */
@@ -95,7 +172,7 @@ export function rowOf(el: Element | null, main: HTMLElement | null = getMain()):
   let found: HTMLElement | null = null;
   let row = el.closest<HTMLElement>(SELECTORS.row);
   while (row && main.contains(row)) {
-    if (ROW_ID.test(row.dataset.id ?? '')) found = row;
+    if (isMessageRow(row)) found = row;
     row = row.parentElement?.closest<HTMLElement>(SELECTORS.row) ?? null;
   }
   return found;
@@ -145,11 +222,15 @@ function hasPicture(row: HTMLElement): boolean {
 function placeholderFor(row: HTMLElement): string {
   const text = row.textContent ?? '';
   if (/this message was deleted|you deleted this message/i.test(text)) return '';
-  if (row.querySelector('[data-icon*="audio" i], [data-icon*="ptt" i], [aria-label*="voice message" i]')) return '[voice message]';
-  if (row.querySelector(STICKER)) return '[sticker]';
-  if (row.querySelector(GIF)) return '[GIF]';
-  if (row.querySelector('video, [data-icon*="video" i]')) return '[video]';
-  if (row.querySelector('[data-icon*="document" i], [data-icon*="doc-" i]')) return '[document]';
+  if (/missed (voice|video) call/i.test(text)) return '[missed call]';
+  if (/\b(voice|video) call\b/i.test(text) && hasIcon(row, /call|phone|videocam/i)) return '[call]';
+  if (row.querySelector('[aria-label*="voice message" i], [data-testid*="audio" i], [data-testid*="ptt" i]') || hasIcon(row, /audio|ptt|voice|(^|-)mic($|-)/i)) return '[voice message]';
+  if (row.querySelector(STICKER) || hasIcon(row, /sticker/i)) return '[sticker]';
+  if (row.querySelector(GIF) || hasIcon(row, /(^|-)gif($|-)/i)) return '[GIF]';
+  if (row.querySelector('video, [data-testid*="video" i]') || hasIcon(row, /video/i)) return '[video]';
+  if (row.querySelector('[data-testid*="document" i]') || hasIcon(row, /document|doc-|description|pdf/i)) return '[document]';
+  // Photo albums are grids of square thumbnails, which would otherwise pass for a sticker.
+  if (row.querySelector('[data-testid="media-album"], [data-testid="image-thumb"]')) return '[photo]';
   if (looksLikeSticker(row)) return '[sticker]';
   if (hasPicture(row)) return '[photo]';
   return '';
@@ -157,12 +238,18 @@ function placeholderFor(row: HTMLElement): string {
 
 /** WhatsApp marks forwarded messages with a small "Forwarded" label. */
 function isForwarded(row: HTMLElement): boolean {
-  return row.querySelector('[data-icon*="forwarded" i], [data-testid*="forwarded" i], [aria-label^="forwarded" i]') !== null;
+  return row.querySelector('[data-testid*="forwarded" i], [aria-label^="forwarded" i]') !== null || hasIcon(row, /(^|[-_])forwarded($|[-_])/i);
+}
+
+/** The name WhatsApp shows above a group message: the only sender a sticker or photo without a caption has. */
+function authorOf(row: HTMLElement): string {
+  const el = Array.from(row.querySelectorAll<HTMLElement>('[data-testid="author"]')).find((e) => e.closest(SELECTORS.quoted) === null);
+  return el ? (nodeText(el).split('\n')[0] ?? '').trim().slice(0, 80) : '';
 }
 
 export function readRow(row: HTMLElement): ChatMessage | null {
   const id = row.dataset.id ?? '';
-  const fromMe = id.startsWith('true_');
+  const fromMe = isOutgoing(row);
   const copyables = row.querySelectorAll<HTMLElement>(SELECTORS.copyable);
   const copyable = copyables[copyables.length - 1];
   let text = '';
@@ -181,7 +268,8 @@ export function readRow(row: HTMLElement): ChatMessage | null {
   if (isForwarded(row)) text = `[forwarded] ${text}`;
   const msg: ChatMessage = { id, fromMe, text };
   if (meta.time) msg.time = meta.time;
-  if (meta.sender && !fromMe) msg.sender = meta.sender;
+  const sender = meta.sender || (fromMe ? '' : authorOf(row));
+  if (sender && !fromMe) msg.sender = sender;
   const quote = readQuote(row);
   if (quote) msg.quote = quote;
   return msg;
@@ -197,14 +285,27 @@ export function readMessages(main: HTMLElement, limit = 60): ChatMessage[] {
   return out.slice(-limit);
 }
 
-function identity(rows: readonly HTMLElement[], name: string): { chatKey: string; nameKey: string; isGroup: boolean } {
+/**
+ * Which chat this is. Older message ids carried the chat's WhatsApp id; newer pages don't show it
+ * anywhere, so the chat's name identifies it.
+ */
+function identity(main: HTMLElement, rows: readonly HTMLElement[], name: string): { chatKey: string; nameKey: string; isGroup: boolean } {
   const nameKey = nameKeyOf(name || 'unknown');
   for (let i = rows.length - 1; i >= Math.max(0, rows.length - 8); i--) {
     const id = rows[i]?.dataset.id ?? '';
     const jid = id.split('_')[1] ?? '';
-    if (jid.includes('@')) return { chatKey: jidKeyOf(jid), nameKey, isGroup: jid.endsWith('@g.us') };
+    if (LEGACY_ID.test(id) && jid.includes('@')) return { chatKey: jidKeyOf(jid), nameKey, isGroup: jid.endsWith('@g.us') };
   }
-  return { chatKey: nameKey, nameKey, isGroup: false };
+  return { chatKey: nameKey, nameKey, isGroup: isGroupChat(main, rows) };
+}
+
+function chatKeyOf(rows: readonly HTMLElement[], name: string): string {
+  for (let i = rows.length - 1; i >= Math.max(0, rows.length - 8); i--) {
+    const id = rows[i]?.dataset.id ?? '';
+    const jid = id.split('_')[1] ?? '';
+    if (LEGACY_ID.test(id) && jid.includes('@')) return jidKeyOf(jid);
+  }
+  return nameKeyOf(name || 'unknown');
 }
 
 export function snapshot(limit = 60): ChatSnapshot | null {
@@ -213,7 +314,7 @@ export function snapshot(limit = 60): ChatSnapshot | null {
   const chatName = getChatName(main);
   const rows = getRows(main);
   const messages = readMessages(main, limit);
-  return { ...identity(rows, chatName), chatName, messages };
+  return { ...identity(main, rows, chatName), chatName, messages };
 }
 
 /** Cheap signature of the open chat, used to detect chat switches. */
@@ -221,7 +322,8 @@ export function chatSignature(): string {
   const main = getMain();
   if (!main) return '';
   const rows = getRows(main);
-  return `${getChatName(main)}|${identity(rows, '').chatKey}`;
+  const name = getChatName(main);
+  return `${name}|${chatKeyOf(rows, name)}`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -284,9 +386,6 @@ function quoteParts(block: HTMLElement): { sender: string; text: string } | null
   return parts.text.length > 0 && parts.text.length <= 2000 ? parts : null;
 }
 
-/** WhatsApp labels the user's own messages "You" when quoting them. */
-const YOU = /^(you|आप)$/i;
-
 /** The message a chat message replies to, when it was sent with Reply. */
 function readQuote(row: HTMLElement): Quote | null {
   const box =
@@ -316,7 +415,7 @@ export function unreadDivider(main: HTMLElement | null = getMain()): { count: nu
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const m = UNREAD_DIVIDER.exec((n.nodeValue ?? '').trim());
     const host = n.parentElement?.closest<HTMLElement>(SELECTORS.row);
-    if (!m || (host && ROW_ID.test(host.dataset.id ?? ''))) continue; // a message that says it
+    if (!m || isMessageRow(host)) continue; // a message that says it
     const divider = n;
     const first = getRows(main).find((r) => divider.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING);
     return { count: Number(m[1]), firstId: first?.dataset.id ?? '' };
@@ -357,13 +456,17 @@ export function waitingChats(): WaitingChat[] {
     const item = badge.closest<HTMLElement>('[role="listitem"], [role="row"]');
     if (!item || seen.has(item)) continue;
     seen.add(item);
-    const name = item.querySelector<HTMLElement>('span[title]')?.getAttribute('title')?.trim() ?? '';
+    // A group inside a community also shows the community's name above its own: prefer the title cell.
+    const title =
+      item.querySelector<HTMLElement>('[data-testid="cell-frame-title"] span[title], span[title][data-testid="cell-frame-title"]') ??
+      item.querySelector<HTMLElement>('span[title]');
+    const name = title?.getAttribute('title')?.trim() ?? '';
     if (!name) continue;
     out.push({
       name,
       unread: Number.parseInt(badge.textContent ?? '', 10) || 1,
-      mention: item.querySelector('[data-icon*="mention" i], [aria-label*="mention" i]') !== null,
-      muted: item.querySelector('[data-icon*="mute" i], [aria-label*="muted" i]') !== null,
+      mention: item.querySelector('[aria-label*="mention" i]') !== null || hasIcon(item, /mention|alternate-email|at-sign/i),
+      muted: item.querySelector('[aria-label*="muted" i]') !== null || hasIcon(item, /mute|volume-off|notifications-off/i),
       el: item,
     });
   }
@@ -381,7 +484,8 @@ export function nextWaitingChat(current = ''): { next: WaitingChat | null; waiti
 
 /** Opens a chat from the chat list the way a click does. */
 export function openChatItem(item: HTMLElement): void {
-  const target = item.querySelector<HTMLElement>('[role="gridcell"]') ?? item;
+  // WhatsApp listens for the click on the cell's inner frame; the gridcell around it gets no handler.
+  const target = item.querySelector<HTMLElement>('[data-testid="cell-frame-container"]') ?? item.querySelector<HTMLElement>('[role="gridcell"]') ?? item;
   const opts = { bubbles: true, cancelable: true, composed: true, view: window, button: 0 };
   target.dispatchEvent(new PointerEvent('pointerdown', opts));
   target.dispatchEvent(new MouseEvent('mousedown', opts));
@@ -516,7 +620,7 @@ export function findOutgoingRow(text: string): string | null {
   if (!main) return null;
   const rows = getRows(main).slice(-6).reverse();
   for (const row of rows) {
-    if (!(row.dataset.id ?? '').startsWith('true_')) continue;
+    if (!isOutgoing(row)) continue;
     const msg = readRow(row);
     if (msg && sameText(msg.text, text)) return row.dataset.id ?? null;
   }

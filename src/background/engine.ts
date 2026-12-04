@@ -6,7 +6,7 @@ import { LIMITS, OVERFLOW_ORDER } from '../shared/constants.ts';
 import { applyEdit, diffEdit, examplesFromMessages, makeExample, mergeExamples } from '../shared/learning.ts';
 import { BusError } from '../shared/messages.ts';
 import { parseReplies, parseStyleGuide, parseSummary } from '../shared/parse.ts';
-import { buildStyleAnalysisPrompt, buildSummaryPrompt, formatGuide, replyTargets, STYLE_SCHEMA, SUMMARY_SCHEMA } from '../shared/prompt.ts';
+import { buildStyleAnalysisPrompt, buildSummaryPrompt, formatGuide, forReader, replyTargets, STYLE_SCHEMA, summaryForReader, SUMMARY_SCHEMA } from '../shared/prompt.ts';
 import { replyRequest } from '../shared/reply-request.ts';
 import { sampleForAnalysis } from '../shared/retrieval.ts';
 import { computeStyleStats, describeStats, styleStrength } from '../shared/style.ts';
@@ -350,7 +350,7 @@ export async function suggest(raw: ChatSnapshot, tone: Tone, guidance: string, f
 
   const result: SuggestionResult = {
     requestId,
-    understanding: parsed.understanding,
+    understanding: forReader(parsed.understanding, snapshot),
     suggestions: parsed.suggestions,
     model,
     latencyMs: Math.round(performance.now() - started),
@@ -409,7 +409,7 @@ export async function summarize(raw: ChatSnapshot): Promise<ChatSummary> {
   if (!parts) throw new BusError({ code: 'BAD_OUTPUT', message: 'The summary came back empty. Try again.' });
   const summary: ChatSummary = {
     chatKey: snapshot.chatKey,
-    ...parts,
+    ...summaryForReader(parts, snapshot),
     messages: prompt.count,
     upTo: snapshot.messages[snapshot.messages.length - 1]?.id ?? '',
     at: Date.now(),

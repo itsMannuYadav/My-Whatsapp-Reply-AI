@@ -4,6 +4,11 @@
 
 Built around Groq's free limits, and tested with chats from across India.
 
+- Works with WhatsApp Web's new page layout (December 2026), on which 1.0.0 found no messages: messages and who sent them, groups (communities too), stickers and photo albums, the Send button, and the chat list's unread counts, @mentions and muted chats are read again. The older layout still works.
+- The panel stays above WhatsApp's own preview of the message you're replying to, instead of covering it.
+- Fixed: right after switching chats, Alt+1–3 could put a reply meant for the previous chat into the new one.
+- Catch me up and the line above the suggestions call you “you” and the other person by name, and “Asked of you” lists only real questions and requests.
+
 - Stays inside the free limits whatever the language: a request is about 1,000–1,600 tokens, token counts are now estimated per script (Hindi, Bengali, Tamil, Punjabi and other Indian scripts cost 2–3 times more than English), so Indian-language chats and the style analysis no longer outgrow Groq's per-minute limit.
 - Groq's free limits are per model: when the chosen model's minute is used up, the request goes to another free model (Qwen, then GPT-OSS 20B) instead of waiting. The countdown only appears when every model is busy, and says when it is the daily limit.
 - The background style analysis runs on the backup model, and only when you haven't asked for replies for a while. Switching chats with the panel open waits a moment, so flicking through chats doesn't spend the quota; automatic requests are spaced out.

@@ -7,6 +7,10 @@
       Test double for WhatsApp Web, served by Playwright at https://web.whatsapp.com/.
       It copies only the DOM hooks the extension relies on (#main, header, [data-id] rows,
       .copyable-text[data-pre-plain-text], footer composer). The look is deliberately generic.
+
+      The markup follows WhatsApp Web as of December 2026: message ids without the chat's id,
+      direction shown by tails, a read tick and which side the bubble is on, icons as <svg><title>.
+      ?legacy serves the older markup instead (ids like true_<chat id>_<message id>, data-icon).
     -->
     <style>
       :root { --bg: #eef1f6; --panel: #ffffff; --line: #e3e7ee; --text: #1c2230; --muted: #6b7385; --in: #ffffff; --out: #dfe7ff; --accent: #4f5bd5; }
@@ -19,7 +23,9 @@
       .chat-item { display: flex; gap: 12px; align-items: center; padding: 12px 20px; cursor: pointer; border-top: 1px solid var(--line); }
       .chat-item:hover, .chat-item[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 8%, transparent); }
       .avatar { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; flex: none; }
-      .chat-item [role="gridcell"] { display: flex; gap: 12px; align-items: center; flex: 1; min-width: 0; }
+      .chat-item [role="gridcell"], .chat-item .frame { display: flex; gap: 12px; align-items: center; flex: 1; min-width: 0; }
+      .chat-item .community { display: block; color: var(--muted); font-size: 12px; }
+      svg.icon { display: none; }
       .chat-item .meta { min-width: 0; flex: 1; }
       .chat-item .meta .name { display: block; font-weight: 700; }
       .chat-item .meta .last { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 200px; }
@@ -34,7 +40,8 @@
       #main > header { display: flex; align-items: center; gap: 12px; padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--line); min-height: 62px; }
       #main > header small { color: var(--muted); display: block; font-size: 12.5px; }
       .scroller { flex: 1; overflow-y: auto; padding: 18px 8%; display: flex; flex-direction: column; gap: 4px; }
-      [role="row"] { display: flex; }
+      [role="row"], [role="row"] > [data-id]:not(.msg) { display: flex; }
+      [role="row"] > [data-id]:not(.msg) { flex: 1; min-width: 0; }
       .msg { max-width: 68%; padding: 7px 10px 5px; border-radius: 10px; background: var(--in); box-shadow: 0 1px 1px rgb(0 0 0 / 0.06); margin-top: 4px; }
       .msg.out { background: var(--out); margin-left: auto; }
       .msg .who { font-size: 12.5px; font-weight: 600; color: var(--accent); }
@@ -42,6 +49,8 @@
       .selectable-text { white-space: pre-wrap; word-break: break-word; }
       #main > footer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 10px 16px; background: var(--panel); border-top: 1px solid var(--line); }
       .reply-preview { flex-basis: 100%; display: flex; align-items: center; gap: 8px; }
+      #main > footer { position: relative; }
+      [data-testid="popup_panel"] { position: absolute; left: 16px; right: 16px; bottom: 100%; padding: 8px 10px 0; background: var(--panel); border-radius: 10px 10px 0 0; }
       .reply-preview [role="button"] { flex: 1; min-width: 0; padding: 6px 10px; border-left: 4px solid var(--accent); border-radius: 8px; background: var(--bg); }
       .reply-preview .author { font-size: 12.5px; font-weight: 600; color: var(--accent); }
       .reply-preview .quoted-mention { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -60,7 +69,7 @@
       </aside>
       <div id="main">
         <header>
-          <div class="avatar" id="head-avatar"></div>
+          <div class="avatar" id="head-avatar" role="button"></div>
           <div role="button"><span dir="auto" id="head-title"></span><small id="head-sub"></small></div>
         </header>
         <div class="scroller" id="scroller"></div>
@@ -90,6 +99,7 @@
           },
           trip: {
             name: 'Goa Trip 🏖️',
+            community: 'College Gang',
             jid: '120363041234567890@g.us',
             color: '#14b8a6',
             sub: 'Priya, Aman, You',
@@ -169,6 +179,8 @@
         const composer = document.querySelector('.composer');
 
         if (location.search.includes('dark')) document.documentElement.classList.add('dark');
+        const LEGACY = location.search.includes('legacy');
+        if (!LEGACY) list.setAttribute('role', 'grid');
 
         function el(tag, attrs = {}, ...kids) {
           const n = document.createElement(tag);
@@ -181,29 +193,58 @@
           return n;
         }
 
+        /** WhatsApp's icons: an <svg> named by its <title>. */
+        function icon(name) {
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('class', 'icon');
+          const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+          title.textContent = name;
+          svg.append(title);
+          return svg;
+        }
+
         function rowFor(chat, m) {
-          const id = `${m.me}_${chat.jid}_${(m.id ||= `3EB0${String(++seq).padStart(6, '0')}`)}`;
+          const mid = (m.id ||= `3EB0${String(++seq).padStart(6, '0')}`);
           const sender = m.me ? 'Me' : m.from || chat.name;
           const pre = `[${m.t}, ${DATE}] ${sender}: `;
-          const text = el('span', { class: 'selectable-text copyable-text', dir: 'ltr' }, el('span', { text: m.text }));
+          const text = el('span', { class: 'selectable-text copyable-text', 'data-testid': 'selectable-text', dir: 'ltr' }, el('span', { text: m.text }));
           const q = typeof m.quote === 'number' ? chat.messages[m.quote] : null;
           const quoted = q
             ? el(
                 'div',
-                { role: 'button', 'aria-label': 'Quoted message' },
-                el('div', {}, el('span', { dir: 'auto', class: 'author', text: q.me ? 'You' : q.from || chat.name })),
+                { role: 'button', 'aria-label': 'Quoted message', 'data-testid': 'quoted-message' },
+                el('div', {}, el('span', { dir: 'auto', class: 'author', 'data-testid': 'author', text: q.me ? 'You' : q.from || chat.name })),
                 el('div', {}, el('span', { dir: 'auto', class: 'quoted-mention', text: q.text })),
               )
             : null;
+          const copyable = el('div', { class: 'copyable-text', 'data-pre-plain-text': pre }, el('div', {}, text));
+          if (LEGACY) {
+            const bubble = el(
+              'div',
+              { class: `msg ${m.me ? 'out' : 'in'}`, 'data-id': `${m.me}_${chat.jid}_${mid}` },
+              chat.group && !m.me ? el('div', { class: 'who', text: m.from }) : null,
+              quoted,
+              copyable,
+              el('div', { class: 'time', text: m.t }),
+            );
+            return el('div', { role: 'row' }, bubble);
+          }
+          // Like WhatsApp, only the first message of a run from one person has a tail and, in a
+          // group, the sender's name; the rest show only which side they are on (and, for Me, a tick).
+          const i = chat.messages.indexOf(m);
+          const prev = i > 0 ? chat.messages[i - 1] : null;
+          const first = !prev || prev.me !== m.me || (!m.me && (prev.from || '') !== (m.from || ''));
+          const tail = m.me ? 'tail-out' : 'tail-in';
           const bubble = el(
             'div',
-            { class: `msg ${m.me ? 'out' : 'in'}`, 'data-id': id },
-            chat.group && !m.me ? el('div', { class: 'who', text: m.from }) : null,
+            { class: `msg ${m.me ? 'out' : 'in'}`, 'data-testid': 'msg-container' },
+            first ? el('span', { 'data-testid': tail }, icon(tail)) : null,
+            chat.group && !m.me && first ? el('div', { class: 'who', 'data-testid': 'author', text: m.from }) : null,
             quoted,
-            el('div', { class: 'copyable-text', 'data-pre-plain-text': pre }, el('div', {}, text)),
-            el('div', { class: 'time', text: m.t }),
+            copyable,
+            el('div', { class: 'time', 'data-testid': 'msg-meta', text: m.t }, m.me ? icon('wds-ic-read') : null),
           );
-          return el('div', { role: 'row' }, bubble);
+          return el('div', { role: 'row' }, el('div', { 'data-id': mid, 'data-testid': `conv-msg-${mid}` }, bubble));
         }
 
         function renderList() {
@@ -211,25 +252,53 @@
             ...Object.entries(CHATS).map(([key, c]) => {
               const last = c.messages[c.messages.length - 1];
               const unread = key === current ? 0 : c.unread || 0;
-              const item = el(
-                'div',
-                { class: 'chat-item', role: 'listitem', 'data-chat': key, 'aria-selected': String(key === current) },
-                el(
+              const avatar = el('div', { class: 'avatar', style: `background:${c.color}`, text: c.name[0] });
+              const count = unread ? el('span', { class: `unread${c.muted ? ' muted' : ''}`, 'aria-label': `${unread} unread message${unread === 1 ? '' : 's'}`, text: String(unread) }) : null;
+              if (LEGACY) {
+                const item = el(
                   'div',
-                  { role: 'gridcell', tabindex: '0' },
-                  el('div', { class: 'avatar', style: `background:${c.color}`, text: c.name[0] }),
-                  el('div', { class: 'meta' }, el('span', { class: 'name', dir: 'auto', title: c.name, text: c.name }), el('span', { class: 'last', text: last ? last.text : '' })),
+                  { class: 'chat-item', role: 'listitem', 'data-chat': key, 'aria-selected': String(key === current) },
                   el(
                     'div',
-                    { class: 'badges' },
-                    c.muted ? el('span', { 'data-icon': 'muted', text: '🔇' }) : null,
-                    c.mention && unread ? el('span', { 'data-icon': 'mention', text: '@' }) : null,
-                    unread ? el('span', { class: `unread${c.muted ? ' muted' : ''}`, 'aria-label': `${unread} unread message${unread === 1 ? '' : 's'}`, text: String(unread) }) : null,
+                    { role: 'gridcell', tabindex: '0' },
+                    avatar,
+                    el('div', { class: 'meta' }, el('span', { class: 'name', dir: 'auto', title: c.name, text: c.name }), el('span', { class: 'last', text: last ? last.text : '' })),
+                    el(
+                      'div',
+                      { class: 'badges' },
+                      c.muted ? el('span', { 'data-icon': 'muted', text: '🔇' }) : null,
+                      c.mention && unread ? el('span', { 'data-icon': 'mention', text: '@' }) : null,
+                      count,
+                    ),
                   ),
+                );
+                item.addEventListener('click', () => openChat(key));
+                return item;
+              }
+              // Like WhatsApp, the click is handled by the cell's inner frame, and a group inside a
+              // community shows the community's name above its own.
+              if (count) count.setAttribute('data-testid', 'icon-unread-count');
+              const frame = el(
+                'div',
+                { class: 'frame', 'data-testid': 'cell-frame-container' },
+                avatar,
+                el(
+                  'div',
+                  { class: 'meta' },
+                  c.community ? el('div', { 'data-testid': 'cell-frame-label' }, el('span', { class: 'community', dir: 'auto', title: c.community, text: c.community })) : null,
+                  el('div', { 'data-testid': 'cell-frame-title' }, el('span', { class: 'name', dir: 'auto', title: c.name, text: c.name })),
+                  el('span', { class: 'last', text: last ? last.text : '' }),
+                ),
+                el(
+                  'div',
+                  { class: 'badges' },
+                  c.muted ? el('span', { text: '🔇' }, icon('ic-notifications-off')) : null,
+                  c.mention && unread ? el('span', { text: '@' }, icon('ic-alternate-email')) : null,
+                  count,
                 ),
               );
-              item.addEventListener('click', () => openChat(key));
-              return item;
+              frame.addEventListener('click', () => openChat(key));
+              return el('div', { class: 'chat-item', role: 'row', 'data-chat': key, 'aria-selected': String(key === current) }, el('div', { role: 'gridcell', tabindex: '0' }, frame));
             }),
           );
         }
@@ -239,6 +308,10 @@
           const c = CHATS[key];
           document.getElementById('head-title').textContent = c.name;
           document.getElementById('head-title').setAttribute('title', c.name);
+          if (!LEGACY) {
+            document.getElementById('head-title').setAttribute('data-testid', 'conversation-info-header-chat-title');
+            document.getElementById('head-avatar').setAttribute('aria-label', c.group ? 'Group info' : 'Contact info');
+          }
           document.getElementById('head-sub').textContent = c.sub;
           const av = document.getElementById('head-avatar');
           av.textContent = c.name[0];
@@ -274,12 +347,14 @@
             ),
             cancel,
           );
-          composer.parentElement.prepend(preview);
+          // WhatsApp now draws the preview in a layer sticking out above the footer's own box.
+          composer.parentElement.prepend(LEGACY ? preview : el('div', { 'data-testid': 'popup_panel' }, preview));
           composer.focus();
         }
 
         function cancelReply() {
-          document.querySelector('.reply-preview')?.remove();
+          const preview = document.querySelector('.reply-preview');
+          (preview?.closest('[data-testid="popup_panel"]') ?? preview)?.remove();
         }
 
         function now() {

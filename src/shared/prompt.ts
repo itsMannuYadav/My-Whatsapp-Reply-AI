@@ -155,6 +155,44 @@ function speaker(m: ChatMessage, isGroup: boolean): string {
   return 'Them';
 }
 
+/** How text shown to the user (the panel's "understanding", Catch me up) names people: never "Me" or "Them". */
+function readerNaming(snapshot: ChatSnapshot): string {
+  const name = contactName(snapshot);
+  return name ? `say "you" for Me and "${name}" for Them` : 'say "you" for Me';
+}
+
+/** The other person's name in a one-to-one chat, safe to quote in the prompt ('' in groups). */
+function contactName(snapshot: Pick<ChatSnapshot, 'chatName' | 'isGroup'>): string {
+  return snapshot.isGroup ? '' : snapshot.chatName.replace(/["\r\n<>]/g, ' ').trim().slice(0, 40);
+}
+
+const YOU_VERB: Record<string, string> = { is: 'are', was: 'were', has: 'have', does: 'do' };
+
+/**
+ * Text the model wrote using the prompts' labels ("Me", "Them"), made to read naturally to the
+ * user: "you", and the contact's name in a one-to-one chat. Only the capitalised labels change, so
+ * Hinglish "me" ("Meet me recordings") is left alone.
+ */
+export function forReader(text: string, chat: Pick<ChatSnapshot, 'chatName' | 'isGroup'>): string {
+  const name = contactName(chat);
+  let t = text
+    .replace(/\bMe's\b/g, 'your')
+    .replace(/\bMe (is|was|has|does)\b/g, (_m, v: string) => `you ${YOU_VERB[v] ?? v}`)
+    .replace(/\bMe (want|need|ask|say|think|know|owe|plan|promise|agree|like|seem)s\b/g, 'you $1')
+    .replace(/\bMe\b/g, 'you');
+  if (name) t = t.replace(/\bThem's\b/g, `${name}'s`).replace(/\bThem\b/g, name);
+  return t.replace(/(^|[.!?]\s+)you\b/g, (_m, p: string) => `${p}You`);
+}
+
+/** forReader for a Catch me up answer; in "Who: what they want" only the who is a label. */
+export function summaryForReader<T extends { gist: string[]; forYou: string[]; todo: string[] }>(parts: T, chat: Pick<ChatSnapshot, 'chatName' | 'isGroup'>): T {
+  const ask = (s: string): string => {
+    const at = s.indexOf(': ');
+    return at > 0 && at <= 40 ? `${forReader(s.slice(0, at), chat)}${s.slice(at)}` : s;
+  };
+  return { ...parts, gist: parts.gist.map((s) => forReader(s, chat)), forYou: parts.forYou.map(ask), todo: parts.todo.map((s) => forReader(s, chat)) };
+}
+
 function clean(text: string, mask: boolean): string {
   const t = text.replace(/\s+\n/g, '\n').trim();
   return mask ? maskPII(t) : t;
@@ -602,9 +640,10 @@ export function buildSummaryPrompt(input: {
   const system = [
     'You help a busy person, called "Me", catch up on a WhatsApp chat before replying. Read the conversation and return JSON only: {"gist": [...], "forYou": [...], "todo": [...]}.',
     '- gist: 2–5 short points on what is going on, most important first.',
-    `- forYou: every question, request or task aimed at Me that Me hasn't answered yet, as "<who asked>: <what they want from Me>" (max 6), e.g. "Riya: is your PPT part done?". ${snapshot.isGroup ? 'In this group only count what is aimed at Me (by name, @mention, replying to Me) or at everyone ("sab log", "everyone", "all").' : 'Here that is whatever they asked after Me last wrote.'} Empty list if nothing.`,
+    `- forYou: every question, request or task aimed at Me that Me hasn't answered yet, as "<who asked>: <what they want from Me, in a few words>" (max 6), e.g. "Riya: is your PPT part done?". Greetings, reactions and news are not asks. ${snapshot.isGroup ? 'In this group only count what is aimed at Me (by name, @mention, replying to Me) or at everyone ("sab log", "everyone", "all").' : 'Here that is whatever they asked after Me last wrote.'} Empty list if nothing.`,
     '- todo: plans, dates, times, deadlines, payments and tasks that came up, with who and when (max 5). Empty list if none.',
     'Short, plain English, at most 18 words a point. Keep names as written. Never invent anything that is not in the chat; say "not decided" when it isn\'t.',
+    `The points are read by Me, so ${readerNaming(snapshot)} (e.g. "you said you'd call", not "Me said…").`,
     unreadAt > 0 ? 'Messages after "— unread from here —" are new to Me: focus on them and use the earlier ones as background.' : '',
     names.length > 0 ? `Me is called ${names.join(', ')}.` : '',
     '"(↩ X: "…")" after a name means that message replies to an earlier message of X.',

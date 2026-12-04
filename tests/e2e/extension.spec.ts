@@ -113,7 +113,7 @@ test.describe.serial('My WhatsApp Reply AI', () => {
     await page.keyboard.press('End');
     await page.keyboard.type(' bro');
     await page.keyboard.press('Enter');
-    await expect(page.locator('[data-id^="true_"]').last()).toContainText('popcorn meri taraf se bro');
+    await expect(page.locator('.msg.out').last()).toContainText('popcorn meri taraf se bro');
 
     await expect
       .poll(async () => (await storage<Stored>(h)).corpus?.find((e) => e.reply.endsWith('taraf se bro'))?.source)
@@ -193,6 +193,12 @@ test.describe.serial('My WhatsApp Reply AI', () => {
     await expect(root.locator('.replying')).toContainText('Replying to Aman');
     await expect(root.locator('.replying')).toContainText('flight book ho gayi sabki?');
     await expect(cards.nth(0).locator('.reply')).toHaveText('haan bhai meri ho gayi ✅');
+    // WhatsApp's own preview of the quoted message stays in sight, above the message box.
+    const previewTop = (await page.locator('.reply-preview').boundingBox())?.y ?? 0;
+    await expect.poll(async () => {
+      const box = await root.locator('.panel').boundingBox();
+      return box ? box.y + box.height : Infinity;
+    }).toBeLessThanOrEqual(previewTop);
     const call = completions().at(-1)?.body?.messages ?? [];
     expect(call.at(-1)?.content).toContain('Replying to Aman: "flight book ho gayi sabki?"');
     expect(call.at(0)?.content).toContain('all 3 options must answer THAT message');
@@ -375,10 +381,14 @@ test.describe.serial('My WhatsApp Reply AI', () => {
     const cards = root.locator('.card:not(.skeleton)');
     await page.keyboard.press('Alt+N');
     await expect.poll(chatName).toBe('Goa Trip 🏖️');
-    await expect(cards).toHaveCount(3);
+    // Wait for this chat's own suggestions: the previous chat's stay on screen for a moment.
+    await expect(cards.nth(0).locator('.reply')).toHaveText('main le aaunga snacks 😎 chips + maggi done');
+    // The group sits in a community, whose name the chat list shows above the group's: still the right chat.
+    await page.waitForTimeout(1700);
+    await expect(root.locator('.toast')).not.toContainText('Couldn’t open');
     await page.keyboard.press('Alt+N');
     await expect.poll(chatName).toBe('Release War Room 🚀');
-    await expect(cards).toHaveCount(3);
+    await expect(cards.nth(0).locator('.reply')).toHaveText('haan pakka 🔥 main aa raha, popcorn meri taraf se');
 
     // Insert, send, and the toast offers the next chat.
     await page.locator('footer [contenteditable="true"]').click();
@@ -478,6 +488,22 @@ test.describe.serial('My WhatsApp Reply AI', () => {
     await root.locator('.brand').dblclick();
     await expect(root.locator('.root')).toHaveAttribute('data-float', 'false');
     await expect.poll(async () => (await storage<{ panelFloat?: unknown }>(h)).panelFloat).toBeUndefined();
+    await page.close();
+  });
+
+  test('still reads WhatsApp’s older page markup', async () => {
+    const page = watch(await h.context.newPage());
+    await page.goto('https://web.whatsapp.com/?legacy');
+    const root = panel(page);
+    await expect(root.locator('.fab')).toBeVisible();
+    await page.locator('.chat-item[data-chat="trip"]').click();
+    const before = completions().length;
+    await root.locator('.fab').click();
+    await expect(root.locator('.card:not(.skeleton)')).toHaveCount(3);
+    await expect.poll(() => completions().length).toBeGreaterThan(before);
+    const user = completions().at(-1)?.body?.messages?.at(-1)?.content ?? '';
+    expect(user).toContain('Me: meri ho gayi ✅');
+    expect(user).toContain('Priya: who is bringing snacks for the train? 😋');
     await page.close();
   });
 
