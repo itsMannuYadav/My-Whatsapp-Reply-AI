@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { canonical, classifyLanguage, extractEmojis, hash, normalizedTokens, similarity, stripEmojis, truncate } from '../../src/shared/text.ts';
+import {
+  canonical,
+  classifyLanguage,
+  detectAddressedGender,
+  detectSelfGender,
+  estimateTokens,
+  extractEmojis,
+  hash,
+  isEmojiOnly,
+  normalizedTokens,
+  similarity,
+  stripEmojis,
+  truncate,
+} from '../../src/shared/text.ts';
 
 describe('emoji handling', () => {
   it('finds simple, skin-toned, ZWJ and flag emojis as single units', () => {
@@ -38,6 +51,76 @@ describe('language classification', () => {
 
   it('returns null for messages without words', () => {
     expect(classifyLanguage('😂😂')).toBeNull();
+  });
+
+  it('keeps other Indian languages apart from English', () => {
+    expect(classifyLanguage('বাবু, রাতে খেয়েছিস?')).toBe('indic');
+    expect(classifyLanguage('கண்ணா, சாப்பிட்டியா?')).toBe('indic');
+    expect(classifyLanguage('ਪੁੱਤ ਘਰ ਕਦੋਂ ਆਉਣਾ?')).toBe('indic');
+    expect(classifyLanguage('machi semma scene da, naalaiku vaa')).toBe('otherRoman');
+    expect(classifyLanguage('ki korchis re, khete aay')).not.toBe('english');
+    expect(classifyLanguage('enna panra, saptiya')).toBe('otherRoman');
+    expect(classifyLanguage('ok done')).toBe('english');
+  });
+});
+
+describe('token estimate', () => {
+  // Measured on Groq's GPT-OSS tokenizer (the costlier of GPT-OSS and Qwen for Latin text, the
+  // cheaper for Indian scripts — the estimate must not undercount either).
+  const measured: [string, string, number][] = [
+    ['English', 'Hi Meghna, can you send the updated deck by EOD? The client meeting moved to tomorrow morning at ten. ', 4.11],
+    ['Hinglish', 'bhai kal ka plan kya hai, CP chalte hain shaam ko 6 baje, momos meri taraf se pakka aa jaana ', 2.83],
+    ['Devanagari', 'बेटा, दिवाली पर घर कब आ रहे हो? टिकट करवा लिया? माँ बहुत याद कर रही है, जल्दी बताना ', 2.22],
+    ['Bengali', 'বাবু, রাতে খেয়েছিস? শরীর ঠিক আছে তো? পুজোয় বাড়ি আসবি তো, সবাই অপেক্ষা করছে ', 1.96],
+    ['Tamil', 'கண்ணா, பொங்கலுக்கு ஊருக்கு வருவியா? பாட்டி உனக்காக காத்திருக்கிறேன், சீக்கிரம் வா ', 2.11],
+    ['Gurmukhi', 'ਪੁੱਤ ਘਰ ਕਦੋਂ ਆਉਣਾ? ਤੇਰੀ ਬਹੁਤ ਯਾਦ ਆਉਂਦੀ ਹੈ, ਛੇਤੀ ਆਜਾ ਬੱਚਿਆ ', 1.16],
+    ['Telugu', 'రా, వీకెండ్ బిర్యానీ ప్లాన్ ఉంది, నువ్వు వస్తావా? పారడైస్ లో కలుద్దాం ', 1.6],
+  ];
+  for (const [name, text, unitsPerToken] of measured) {
+    it(`does not undercount ${name}`, () => {
+      const real = (text.length * 6) / unitsPerToken;
+      const est = estimateTokens(text.repeat(6));
+      expect(est).toBeGreaterThanOrEqual(real * 0.9);
+      expect(est).toBeLessThanOrEqual(real * 1.6);
+    });
+  }
+
+  it('charges emoji several tokens each', () => {
+    expect(estimateTokens('😂😂😂')).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('self gender', () => {
+  it('reads feminine and masculine first-person verbs', () => {
+    expect(detectSelfGender(['main aa rahi hu', 'thak gayi yaar', 'kal karungi'])).toBe('female');
+    expect(detectSelfGender(['bas nikal raha hu', 'main kar dunga'])).toBe('male');
+    expect(detectSelfGender(['मैं आ रही हूँ'])).toBe('female');
+    expect(detectSelfGender(['मैं कल बताऊँगा'])).toBe('male');
+  });
+
+  it('reads how the other person addresses Me', () => {
+    expect(detectAddressedGender(['beta kaisi ho?'])).toBe('female');
+    expect(detectAddressedGender(['kya kar rhi', 'miss u yaar 🥺 kab milegi?'])).toBe('female');
+    expect(detectAddressedGender(['kal aaogi na?'])).toBe('female');
+    expect(detectAddressedGender(['kya kar rha hai bhai'])).toBe('male');
+    expect(detectAddressedGender(['tu kab aayega?'])).toBe('male');
+    expect(detectAddressedGender(['kaise ho?', 'kal milte hain'])).toBeNull();
+  });
+
+  it('stays unsure without first-person verbs or with mixed signals', () => {
+    expect(detectSelfGender(['ok', 'haan kal milte hain', 'see you'])).toBeNull();
+    expect(detectSelfGender(['wo aa rahi hai'])).toBeNull();
+    expect(detectSelfGender(['aa rahi hu', 'aa raha hu'])).toBeNull();
+  });
+});
+
+describe('emoji-only messages', () => {
+  it('spots reactions', () => {
+    expect(isEmojiOnly('😂😂😂')).toBe(true);
+    expect(isEmojiOnly(' ❤️ ')).toBe(true);
+    expect(isEmojiOnly('👍🏽')).toBe(true);
+    expect(isEmojiOnly('haha 😂')).toBe(false);
+    expect(isEmojiOnly('ok')).toBe(false);
   });
 });
 

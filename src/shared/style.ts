@@ -6,6 +6,7 @@
 import type { EditPrefs, SelfDescription, StyleStats } from './types.ts';
 import {
   classifyLanguage,
+  detectSelfGender,
   extractEmojis,
   HINDI_WORDS,
   SHORT_FORMS,
@@ -70,7 +71,7 @@ export function computeStyleStats(messages: readonly string[]): StyleStats | nul
   const shortCounts = new Map<string, number>();
   const wordDocs = new Map<string, number>();
   const openerCounts = new Map<string, number>();
-  const lang = { english: 0, hinglish: 0, hindiRoman: 0, devanagari: 0 };
+  const lang = { english: 0, hinglish: 0, hindiRoman: 0, devanagari: 0, other: 0 };
   let classified = 0;
   let withEmoji = 0;
   let letterStart = 0;
@@ -108,7 +109,7 @@ export function computeStyleStats(messages: readonly string[]): StyleStats | nul
 
     const kind = classifyLanguage(text);
     if (kind !== null) {
-      lang[kind]++;
+      lang[kind === 'indic' || kind === 'otherRoman' ? 'other' : kind]++;
       classified++;
     }
 
@@ -151,7 +152,9 @@ export function computeStyleStats(messages: readonly string[]): StyleStats | nul
       hinglish: round(lang.hinglish / total),
       hindiRoman: round(lang.hindiRoman / total),
       devanagari: round(lang.devanagari / total),
+      other: round(lang.other / total),
     },
+    selfGender: detectSelfGender(texts),
     laugh: topN(laughCounts, 1, 2)[0] ?? null,
     shortForms: topN(shortCounts, 12, 2),
     signatureWords: topN(wordDocs, 14, minDocs),
@@ -163,9 +166,10 @@ const pct = (x: number): string => `${Math.round(x * 100)}%`;
 
 /** Human-readable language mix, e.g. "mostly Hinglish (romanised Hindi + English)". */
 export function describeLanguage(stats: StyleStats): string {
-  const { english, hinglish, hindiRoman, devanagari } = stats.language;
+  const { english, hinglish, hindiRoman, devanagari, other = 0 } = stats.language;
   const roman = hinglish + hindiRoman;
   if (devanagari >= 0.4) return `often Hindi in Devanagari script (${pct(devanagari)})`;
+  if (other >= 0.35) return `mostly an Indian language other than Hindi (${pct(other)}), in Latin or its own script: copy its words and spellings from Me's messages exactly`;
   if (roman >= 0.5) return `mostly Hinglish: romanised Hindi mixed with English (${pct(roman)} of messages)`;
   if (roman >= 0.2) return `mix of English (${pct(english)}) and Hinglish (${pct(roman)})`;
   return `mostly English (${pct(english)})`;

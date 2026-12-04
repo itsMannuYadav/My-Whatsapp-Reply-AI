@@ -5,11 +5,21 @@
  */
 import { LIMITS, toneInfo } from '../shared/constants.ts';
 import { BusError, send, type TabCommand } from '../shared/messages.ts';
-import { pendingMessages } from '../shared/prompt.ts';
-import type { AppError, ChatSnapshot, ContactProfile, Settings, SuggestionResult, Tone } from '../shared/types.ts';
+import { pendingMessages, replyTargets } from '../shared/prompt.ts';
+import type { AppError, ChatMessage, ChatSnapshot, ContactProfile, ReplyTarget, Settings, SuggestionResult, Tone } from '../shared/types.ts';
 import css from './panel.css';
 import { Panel, type PanelAction } from './panel.ts';
+import { Picker } from './picker.ts';
 import * as wa from './wa.ts';
+
+function toTarget(m: ChatMessage): ReplyTarget {
+  return { id: m.id, fromMe: m.fromMe, text: m.text, ...(m.sender ? { sender: m.sender } : {}) };
+}
+
+/** Pause after switching chats before suggestions are requested automatically. */
+const CHAT_SETTLE_MS = 700;
+/** Minimum spacing between automatic requests. */
+const AUTO_GAP_MS = 4000;
 
 if (!(window as unknown as { __mwraLoaded?: boolean }).__mwraLoaded) {
   (window as unknown as { __mwraLoaded?: boolean }).__mwraLoaded = true;
@@ -37,8 +47,30 @@ function start(): void {
   let observedMain: HTMLElement | null = null;
   let mutationTimer = 0;
   let autoTimer = 0;
+  /** When an automatic (not user-asked) request last went out. */
+  let lastAutoAt = 0;
   let themeTick = 0;
+  /** The message list we added bottom padding to, so the newest messages stay above the panel. */
+  let padded: { el: HTMLElement; original: string; applied: number } | null = null;
   let scanning = false;
+  /** Fingerprint of WhatsApp's "replying to" preview, to notice when the user picks or cancels a Reply. */
+  let replySeen = '';
+  /** When the user last sent a message (Enter or the send button). */
+  let sentAt = 0;
+  /** "Catch me up" is on screen: automatic suggestions must not replace it while it is read. */
+  let viewingSummary = false;
+  let catchingUp = false;
+  /** Name of the chat "Next" just clicked in the chat list, until it opens. */
+  let switchingTo = '';
+  /** The user is picking the messages to reply to; `pickedAtStart` tells whether the picks changed. */
+  let picking = false;
+  let pickedAtStart = '';
+
+  const picker = new Picker({
+    changed: () => onPicked(),
+    refused: (reason) => panel.showToast(reason, undefined, 2500),
+    altAllowed: () => Boolean(!dead && settings?.enabled && settings.shortcuts && chat && !contact?.excluded),
+  });
 
   const panel = new Panel(
     {
@@ -48,11 +80,19 @@ function start(): void {
       tone: (t, remember) => void changeTone(t, remember),
       guide: () => void generate(true),
       openChanged: (open) => {
-        if (open && !result && !generating && hasKey) void generate(false);
+        if (!open && picking) {
+          // Closed while picking: keep what was picked, stop picking.
+          picking = false;
+          picker.setActive(false);
+          syncTargets();
+          return;
+        }
+        if (open && !result && !generating && hasKey && !switchingTo && !catchingUp && !viewingSummary && !picking) void generate(false);
         else if (open && !hasKey) showNoKey();
       },
       action: (a) => void onAction(a),
       saveChat: (patch) => void saveChat(patch),
+      moved: (pos) => void send('panel/float', { pos }).catch(() => undefined),
     },
     css,
   );
@@ -70,6 +110,8 @@ function start(): void {
   function shutdown(): void {
     dead = true;
     observer?.disconnect();
+    picking = false;
+    picker.reset();
   }
 
   function showNoKey(): void {
@@ -112,6 +154,13 @@ function start(): void {
     result = null;
     resultFor = '';
     requestSeq++;
+    generating = false; // a request for the previous chat no longer counts
+    viewingSummary = false;
+    catchingUp = false;
+    switchingTo = '';
+    picking = false;
+    picker.reset();
+    clearTimeout(autoTimer);
     if (!snap) {
       chat = null;
       panel.setChat(null);
@@ -119,6 +168,7 @@ function start(): void {
     }
     chat = { chatKey: snap.chatKey, nameKey: snap.nameKey, name: snap.chatName, isGroup: snap.isGroup };
     lastMessageId = snap.messages[snap.messages.length - 1]?.id ?? '';
+    replySeen = wa.replyKey();
     contact = null;
     try {
       contact = await send('contact/get', { chatKey: snap.chatKey });
@@ -141,12 +191,22 @@ function start(): void {
       panel.showError({ code: 'EXCLUDED', message: '' });
       return;
     }
+    // Many unread messages: the panel offers "Catch me up".
+    const showUnread = (): void => {
+      if (chat?.chatKey === snap.chatKey) panel.setUnread(wa.unreadDivider()?.count ?? 0);
+    };
+    showUnread();
+    window.setTimeout(showUnread, 1200);
     // Learn from what is already on screen once the chat has rendered.
     window.setTimeout(() => void ingest(), 1500);
     const last = snap.messages[snap.messages.length - 1];
     const waiting = last !== undefined && !last.fromMe;
-    if (panel.isOpen() && settings?.autoSuggest !== 'off' && hasKey) void generate(false);
-    else if (waiting && settings?.autoSuggest === 'always' && hasKey) scheduleAuto(600);
+    // Wait a moment before asking: someone flicking through chats would otherwise spend the free
+    // quota on every chat they pass.
+    if (panel.isOpen() && settings?.autoSuggest !== 'off' && hasKey) {
+      panel.showLoading();
+      scheduleAuto(CHAT_SETTLE_MS, true);
+    } else if (waiting && settings?.autoSuggest === 'always' && hasKey) scheduleAuto(CHAT_SETTLE_MS);
   }
 
   function onMutations(): void {
@@ -170,12 +230,35 @@ function start(): void {
     if (Date.now() - lastIngest > 20_000) window.setTimeout(() => void ingest(), 2000);
   }
 
-  function scheduleAuto(delay: number): void {
+  /**
+   * Requests suggestions without the user asking (chat opened, new message). Spaced at least
+   * AUTO_GAP_MS apart so a busy chat can't burn through Groq's free per-minute limit; a chat switch
+   * may go sooner, since the answer may already be cached.
+   */
+  function scheduleAuto(delay: number, chatSwitch = false): void {
     clearTimeout(autoTimer);
+    const gap = chatSwitch ? 0 : lastAutoAt + AUTO_GAP_MS - Date.now();
     autoTimer = window.setTimeout(() => {
-      if (!hasKey || generating) return;
+      if (!hasKey || generating || dead || viewingSummary || catchingUp) return;
+      lastAutoAt = Date.now();
       void generate(false);
-    }, delay);
+    }, Math.max(delay, gap));
+  }
+
+  /** Pads the bottom of the message list by `px` so the overlay never hides the newest messages. */
+  function reserveSpace(main: HTMLElement | null, px: number): void {
+    const el = main && px > 0 ? wa.messageList(main) : null;
+    if (padded && padded.el !== el) {
+      padded.el.style.paddingBottom = padded.original;
+      padded = null;
+    }
+    if (!el) return;
+    padded ??= { el, original: el.style.paddingBottom, applied: 0 };
+    if (Math.abs(padded.applied - px) < 2) return;
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80 + padded.applied;
+    el.style.paddingBottom = `${Math.round(px)}px`;
+    padded.applied = px;
+    if (atBottom) el.scrollTop = el.scrollHeight;
   }
 
   async function ingest(): Promise<void> {
@@ -207,8 +290,22 @@ function start(): void {
       await onChatChanged();
       return;
     }
-    const snap = currentSnapshot(Math.min(60, (settings?.contextMessages ?? 16) + 10));
+    // Read well past the context window: older messages aimed at the user still matter (pickContext).
+    const snap = currentSnapshot(LIMITS.readMessages);
     if (!snap) return;
+    viewingSummary = false;
+    if (picking) {
+      picking = false; // asking for suggestions ends picking
+      picker.setActive(false);
+    }
+    // Replying to specific messages (picked here, or with WhatsApp's Reply): the suggestions answer those.
+    const target = wa.replyTarget();
+    replySeen = wa.replyKey();
+    if (target) snap.replyTo = target;
+    const picks = picker.list();
+    if (picks.length > 0) snap.picked = picks.map(toTarget);
+    panel.setReplyTarget(target);
+    panel.setPicked(picks.length > 0 ? replyTargets(snap) : [], false);
     const seq = ++requestSeq;
     generating = true;
     panel.showLoading();
@@ -230,6 +327,153 @@ function start(): void {
     } finally {
       if (seq === requestSeq) generating = false;
     }
+  }
+
+  // ------------------------------------------------------------------ picking the messages to reply to
+
+  /** Shows what the suggestions answer: the picked messages (WhatsApp's Reply merged in), or the Reply alone. */
+  function syncTargets(): void {
+    const replyTo = wa.replyTarget();
+    const picks = picker.list();
+    panel.setReplyTarget(replyTo);
+    panel.setPicked(picks.length > 0 ? replyTargets({ picked: picks.map(toTarget), replyTo: replyTo ?? undefined }) : [], picking);
+  }
+
+  function pickKey(): string {
+    return picker
+      .list()
+      .map((m) => m.id)
+      .join(',');
+  }
+
+  /** Pick mode: clicks on messages pick them; the panel shrinks to its strip so the chat stays in view. */
+  function startPicking(): void {
+    if (dead || !chat) return;
+    if (contact?.excluded) {
+      if (!panel.isOpen()) panel.setOpen(true);
+      panel.showError({ code: 'EXCLUDED', message: '' });
+      return;
+    }
+    if (!picking) pickedAtStart = pickKey();
+    picking = true;
+    clearTimeout(autoTimer);
+    picker.setActive(true);
+    if (!panel.isOpen()) panel.setOpen(true);
+    syncTargets();
+  }
+
+  /** Done picking: new suggestions if the picks changed, else back to what was shown. */
+  function finishPicking(): void {
+    if (!picking) return;
+    picking = false;
+    picker.setActive(false);
+    syncTargets();
+    if (!hasKey) return;
+    if (pickKey() !== pickedAtStart) {
+      result = null;
+      void generate(false);
+    } else if (!result && !generating && !viewingSummary && panel.isOpen()) void generate(false);
+  }
+
+  function clearPicks(): void {
+    const had = picker.count() > 0;
+    picker.clear();
+    syncTargets();
+    if (!picking && had && hasKey && panel.isOpen()) {
+      result = null;
+      void generate(false);
+    }
+  }
+
+  /** The user clicked a message in pick mode, or Alt+clicked one (which starts pick mode). */
+  function onPicked(): void {
+    if (!picking) {
+      startPicking();
+      pickedAtStart = '\u0000'; // the pick already happened: Done must ask afresh
+    }
+    syncTargets();
+  }
+
+  // ------------------------------------------------------------------ catch me up
+
+  /** Summarises a busy chat: what is going on, what is asked of the user, plans and dates. */
+  async function catchUp(): Promise<void> {
+    if (dead || catchingUp) return;
+    const main = wa.getMain();
+    if (!main || !chat) return;
+    catchingUp = true;
+    if (!panel.isOpen()) panel.setOpen(true);
+    if (!hasKey) {
+      catchingUp = false;
+      showNoKey();
+      return;
+    }
+    if (contact?.excluded) {
+      catchingUp = false;
+      panel.showError({ code: 'EXCLUDED', message: '' });
+      return;
+    }
+    const seq = ++requestSeq;
+    generating = false;
+    clearTimeout(autoTimer);
+    const divider = wa.unreadDivider(main);
+    panel.showSummaryLoading(divider?.count ?? 0);
+    try {
+      await wa.loadNewest(main); // a long unread stretch opens at its start; load the rest
+      const snap = wa.snapshot(LIMITS.summaryMessages);
+      if (!snap || snap.chatKey !== chat?.chatKey || seq !== requestSeq) return;
+      if (divider?.firstId) snap.unreadFrom = divider.firstId;
+      const summary = await send('summarize', { snapshot: snap });
+      if (seq !== requestSeq) return;
+      result = null;
+      viewingSummary = true;
+      panel.showSummary(summary);
+    } catch (err) {
+      if (seq === requestSeq) panel.showError(fail(err));
+    } finally {
+      catchingUp = false;
+    }
+  }
+
+  // ------------------------------------------------------------------ next chat waiting for a reply
+
+  /** Opens the next chat with unread messages (mentions first), with suggestions on their way. */
+  function nextChat(): void {
+    if (dead) return;
+    const { next } = wa.nextWaitingChat(chat?.name ?? '');
+    if (!next) {
+      panel.showToast('No other chats are waiting for a reply 🎉', undefined, 2500);
+      return;
+    }
+    switchingTo = next.name;
+    wa.openChatItem(next.el);
+    if (!panel.isOpen()) panel.setOpen(true);
+    window.setTimeout(() => {
+      const main = wa.getMain();
+      if (switchingTo && main && wa.getChatName(main) !== switchingTo) {
+        panel.showToast(`Couldn’t open ${next.name} — click it in the chat list`, undefined, 3500);
+      }
+      switchingTo = '';
+    }, 1500);
+  }
+
+  /**
+   * After a send: the picked messages are answered, so they are let go; and the next chat waiting
+   * is pointed out, so replying to many chats is a few key presses each.
+   */
+  function afterSend(): void {
+    if (!wa.readComposer()) return; // nothing to send
+    window.setTimeout(() => {
+      if (dead || wa.readComposer()) return; // not sent
+      if (picker.count() > 0 || picking) {
+        picking = false;
+        picker.reset();
+        syncTargets();
+      }
+      const { next, waiting } = wa.nextWaitingChat(chat?.name ?? '');
+      if (!next) return;
+      panel.showToast(`Sent · ${waiting} chat${waiting === 1 ? '' : 's'} waiting`, { label: `Next: ${next.name.slice(0, 18)} (Alt+N)`, run: nextChat }, 4500);
+    }, 900);
   }
 
   async function insert(index: number): Promise<void> {
@@ -385,6 +629,21 @@ function start(): void {
           break;
         case 'chat-settings':
           break;
+        case 'catch-up':
+          await catchUp();
+          break;
+        case 'next-chat':
+          nextChat();
+          break;
+        case 'pick':
+          startPicking();
+          break;
+        case 'pick-done':
+          finishPicking();
+          break;
+        case 'pick-clear':
+          clearPicks();
+          break;
       }
     } catch (err) {
       panel.showError(fail(err));
@@ -399,12 +658,18 @@ function start(): void {
   }
 
   function captureOutgoing(): void {
+    sentAt = Date.now();
+    afterSend();
     if (dead || !chat || !settings?.learningConsent) return;
     const text = wa.readComposer();
     if (!text) return;
     const chatKey = chat.chatKey;
     const snap = currentSnapshot(12);
-    const context = snap ? pendingMessages(snap.messages).slice(-2).map((m) => m.text).join('\n') : '';
+    // What this message answers: the picked messages (or the one picked with Reply), else the latest ones from them.
+    const picked = replyTargets({ picked: picker.list().map(toTarget), replyTo: wa.replyTarget() ?? undefined })
+      .filter((t) => !t.fromMe)
+      .map((t) => t.text);
+    const context = picked.length > 0 ? picked.join('\n') : snap ? pendingMessages(snap.messages).slice(-2).map((m) => m.text).join('\n') : '';
     const inserted = pendingInsert && pendingInsert.chatKey === chatKey && Date.now() - pendingInsert.at < 15 * 60_000 ? pendingInsert.text : null;
 
     const confirm = (attempt: number): void => {
@@ -433,6 +698,13 @@ function start(): void {
     'keydown',
     (e) => {
       if (dead || !settings?.enabled) return;
+      if (e.key === 'Escape' && picking) {
+        // Esc finishes picking (and must not close the chat in WhatsApp).
+        e.preventDefault();
+        e.stopPropagation();
+        finishPicking();
+        return;
+      }
       const composer = wa.getComposer();
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && composer && e.target instanceof Node && composer.contains(e.target)) {
         captureOutgoing();
@@ -443,12 +715,21 @@ function start(): void {
         e.preventDefault();
         e.stopPropagation();
         // From the message box, keep the caret there: Alt+1–3 insert without leaving it.
-        if (!panel.isOpen()) panel.setOpen(true, !typingInComposer());
+        if (picking) finishPicking();
+        else if (!panel.isOpen()) panel.setOpen(true, !typingInComposer());
         else void generate(true);
       } else if (/^Digit[1-3]$/.test(e.code) && panel.isOpen() && panel.hasResults()) {
         e.preventDefault();
         e.stopPropagation();
         void insert(Number(e.code.slice(5)) - 1);
+      } else if (e.code === 'KeyN' && !e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        nextChat();
+      } else if (e.code === 'KeyC' && !e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        void catchUp();
       }
     },
     true,
@@ -470,24 +751,72 @@ function start(): void {
   function tick(): void {
     if (dead) {
       panel.place(null);
+      reserveSpace(null, 0);
       return;
     }
     const main = wa.getMain();
     const footer = wa.getFooter(main);
-    if (!settings?.enabled || !main || !footer || !wa.composerVisible(footer)) {
+    const visible = Boolean(settings?.enabled && main && footer && wa.composerVisible(footer));
+    picker.setShown(visible);
+    if (!settings?.enabled && (picking || picker.count() > 0)) {
+      picking = false;
+      picker.reset();
+    }
+    picker.setFloor(panel.dockedTop());
+    if (picker.count() > 0 || picking) picker.render(); // new messages move the picked ones
+    if (!visible || !main || !footer) {
       panel.place(null);
+      reserveSpace(null, 0);
     } else {
       attachObserver(main);
       const r = footer.getBoundingClientRect();
       const width = Math.max(300, Math.min(r.width - 24, 920));
       panel.place({ left: r.left + (r.width - width) / 2, width, bottom: window.innerHeight - r.top + 10 });
+      reserveSpace(main, panel.coverage());
       if (themeTick++ % 4 === 0) panel.setTheme(wa.isDarkTheme());
+      if (themeTick % 5 === 0) {
+        const { next, waiting } = wa.nextWaitingChat(chat?.name ?? '');
+        panel.setWaiting(waiting, next?.name ?? '');
+      }
     }
     const sig = wa.chatSignature();
     if (sig !== chatSig) {
       chatSig = sig;
       void onChatChanged();
+    } else if (main && footer && chat) {
+      const key = wa.replyKey(main);
+      if (key !== replySeen) {
+        replySeen = key;
+        onReplyChanged(key !== '');
+      }
     }
+  }
+
+  /** The user picked Reply on a message, or the reply preview went away (cancelled or sent). */
+  function onReplyChanged(replying: boolean): void {
+    if (dead || contact?.excluded) return;
+    if (!replying && Date.now() - sentAt < 3000) {
+      // The reply was just sent: the preview is gone, the suggestions have done their job.
+      panel.setReplyTarget(null);
+      return;
+    }
+    if (picking) {
+      syncTargets(); // counted in with the picks; suggestions come when picking is done
+      return;
+    }
+    // Suggestions for a different message are no longer the right ones.
+    result = null;
+    resultFor = '';
+    requestSeq++;
+    generating = false;
+    viewingSummary = false;
+    clearTimeout(autoTimer);
+    syncTargets();
+    if (!panel.isOpen()) return; // opening the panel asks afresh
+    if (settings?.autoSuggest !== 'off' && hasKey) {
+      panel.showLoading();
+      scheduleAuto(350, true);
+    } else panel.showIdle();
   }
 
   chrome.runtime.onMessage.addListener((msg: TabCommand, _sender, sendResponse) => {
@@ -512,6 +841,10 @@ function start(): void {
   window.addEventListener('resize', tick);
 
   panel.mount();
+  picker.mount();
+  void send('panel/float', {})
+    .then((pos) => panel.setFloat(pos))
+    .catch(() => undefined);
   void refreshState().then(() => {
     tick();
     window.setInterval(tick, 400);

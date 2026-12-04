@@ -6,6 +6,7 @@ import type {
   AppError,
   AppState,
   ChatSnapshot,
+  ChatSummary,
   ContactProfile,
   EditPrefs,
   Example,
@@ -28,6 +29,8 @@ export interface RequestMap {
     req: { snapshot: ChatSnapshot; tone: Tone; guidance: string; force: boolean };
     res: SuggestionResult;
   };
+  /** "Catch me up" on the open chat; the summary also informs later suggestions there. */
+  summarize: { req: { snapshot: ChatSnapshot }; res: ChatSummary };
   'learn/ingest': { req: { snapshot: ChatSnapshot }; res: { added: number; corpusSize: number } };
   'learn/inserted': { req: { chatKey: string; requestId: string; suggestion: Suggestion }; res: null };
   'learn/sent': {
@@ -50,6 +53,8 @@ export interface RequestMap {
   'data/wipe': { req: { keepKey: boolean }; res: AppState };
   'open/options': { req: { section?: string }; res: null };
   'open/welcome': { req: Record<string, never>; res: null };
+  /** Where the user dragged the in-WhatsApp panel: read with {}, save with { pos } (null docks it). */
+  'panel/float': { req: { pos?: { x: number; y: number } | null }; res: { x: number; y: number } | null };
 }
 
 export type RequestType = keyof RequestMap;
@@ -68,13 +73,15 @@ export type TabCommand =
 export class BusError extends Error {
   readonly code: AppError['code'];
   readonly retryAfter: number | undefined;
+  readonly daily: boolean;
   constructor(error: AppError) {
     super(error.message);
     this.code = error.code;
     this.retryAfter = error.retryAfter;
+    this.daily = error.daily === true;
   }
   toJSON(): AppError {
-    return { code: this.code, message: this.message, ...(this.retryAfter !== undefined ? { retryAfter: this.retryAfter } : {}) };
+    return { code: this.code, message: this.message, ...(this.retryAfter !== undefined ? { retryAfter: this.retryAfter } : {}), ...(this.daily ? { daily: true } : {}) };
   }
 }
 

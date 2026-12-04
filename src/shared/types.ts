@@ -48,7 +48,7 @@ export interface Settings {
   autoRefreshStyle: boolean;
   /** Replace phone numbers, e-mails and links with placeholders before anything leaves the device. */
   maskPII: boolean;
-  /** Alt+R / Alt+1..3 inside WhatsApp Web. */
+  /** Alt+R / Alt+1..3 / Alt+N / Alt+C inside WhatsApp Web. */
   shortcuts: boolean;
   theme: ThemePref;
   /** Set when the user finished (or skipped) onboarding. */
@@ -66,6 +66,15 @@ export interface ChatMessage {
   sender?: string;
   /** Time as WhatsApp shows it, e.g. "10:32 pm". */
   time?: string;
+  /** The message this one replies to, when it was sent with WhatsApp's Reply (a thread). */
+  quote?: Quote;
+}
+
+/** A message quoted inside another one (WhatsApp's Reply). */
+export interface Quote {
+  fromMe: boolean;
+  sender?: string;
+  text: string;
 }
 
 export interface ChatSnapshot {
@@ -77,6 +86,39 @@ export interface ChatSnapshot {
   isGroup: boolean;
   /** Oldest first. */
   messages: ChatMessage[];
+  /** The message the user picked "Reply" on in WhatsApp, when they did: replies answer it. */
+  replyTo?: ReplyTarget;
+  /** Messages the user picked in Reply AI, oldest first: the suggestions reply to all of them together. */
+  picked?: ReplyTarget[];
+  /** Id of the first message below WhatsApp's "N unread messages" divider, when it shows. */
+  unreadFrom?: string;
+}
+
+/** "Catch me up": what a long or busy chat is about, from the AI, kept for a few hours. */
+export interface ChatSummary {
+  chatKey: string;
+  /** What is going on, a few short points. */
+  gist: string[];
+  /** Questions and requests aimed at Me, with who asked ("Vidhan: send your viva slot"). */
+  forYou: string[];
+  /** Plans, dates, deadlines and to-dos that came up. */
+  todo: string[];
+  /** How many messages were read. */
+  messages: number;
+  /** Id of the newest message it covers. */
+  upTo: string;
+  at: number;
+  model: string;
+}
+
+/** A specific message being replied to (WhatsApp's quoted reply). */
+export interface ReplyTarget {
+  /** WhatsApp's id for it, when the message is on screen. */
+  id?: string;
+  fromMe: boolean;
+  /** Author, in groups or when WhatsApp shows it. */
+  sender?: string;
+  text: string;
 }
 
 export type ExampleSource = 'chat' | 'sent' | 'edited' | 'accepted' | 'import';
@@ -113,7 +155,10 @@ export interface StyleStats {
   multiLineRate: number;
   /** Share of messages with stretched words like "sooo" or "yesss". */
   elongationRate: number;
-  language: { english: number; hinglish: number; hindiRoman: number; devanagari: number };
+  /** `other`: Indian languages other than Hindi, in Latin or their own script (Tanglish, বাংলা…). */
+  language: { english: number; hinglish: number; hindiRoman: number; devanagari: number; other?: number };
+  /** From first-person Hindi/Marathi verb forms; decides "aa rahi hu" vs "aa raha hu" in replies. */
+  selfGender?: 'female' | 'male' | null;
   laugh: string | null;
   /** Abbreviations and slang the user actually uses (e.g. "nhi", "kr", "u", "pls"). */
   shortForms: string[];
@@ -123,10 +168,19 @@ export interface StyleStats {
   openers: string[];
 }
 
+/**
+ * The verb forms Me uses about themselves in Hindi-type languages ("aa rahi hu" / "aa raha hu"):
+ * detected from their messages, set by them, or kept neutral.
+ */
+export type SelfGender = 'auto' | 'female' | 'male' | 'neutral';
+
 export interface SelfDescription {
   language: LanguagePref;
   emoji: 'none' | 'some' | 'lots';
   length: 'short' | 'medium' | 'long';
+  gender: SelfGender;
+  /** Names and nicknames people call Me ("Mannu", "Manish bhai"): messages using them are for Me. */
+  names: string[];
   vibes: string[];
   notes: string;
 }
@@ -193,6 +247,8 @@ export interface RateLimitInfo {
   limitTokens?: number;
   /** Epoch ms when the token-per-minute window resets. */
   tokensResetAt?: number;
+  /** Epoch ms when the requests-per-day window resets. */
+  requestsResetAt?: number;
   updatedAt: number;
 }
 
@@ -235,6 +291,8 @@ export interface AppError {
   message: string;
   /** Seconds until a retry makes sense (rate limits). */
   retryAfter?: number;
+  /** A rate limit that is Groq's daily one, not the per-minute one. */
+  daily?: boolean;
 }
 
 /** Summary the popup, panel and settings pages render. */

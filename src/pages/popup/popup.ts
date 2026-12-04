@@ -106,7 +106,9 @@ function styleCard(state: AppState): HTMLElement {
   const trait = (label: string, value: string): HTMLElement => h('span', { class: 'trait' }, label, ' ', h('b', { text: value }));
   if (stats && stats.sampleSize >= 10) {
     const roman = stats.language.hinglish + stats.language.hindiRoman;
-    traits.push(trait(roman >= 0.2 ? 'Hinglish' : 'English', `${Math.round((roman >= 0.2 ? roman : stats.language.english) * 100)}%`));
+    const other = stats.language.other ?? 0;
+    const [langName, langShare] = roman >= 0.2 ? ['Hinglish', roman] : other >= 0.35 ? ['Indian language', other] : ['English', stats.language.english];
+    traits.push(trait(langName, `${Math.round(langShare * 100)}%`));
     traits.push(trait('~', `${Math.max(1, Math.round(stats.medianWords))} words`));
     if (stats.topEmojis.length) traits.push(h('span', { class: 'trait', text: stats.topEmojis.slice(0, 4).join(' ') }));
     if (stats.lowercaseStart >= 0.7) traits.push(h('span', { class: 'trait', text: 'lowercase' }));

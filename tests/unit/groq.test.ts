@@ -78,6 +78,16 @@ describe('chat', () => {
     expect(err).toBeInstanceOf(BusError);
     expect((err as BusError).code).toBe('RATE_LIMIT');
     expect((err as BusError).retryAfter).toBe(8);
+    expect((err as BusError).daily).toBe(false);
+  });
+
+  it('flags the daily limit so the model can be skipped for longer', async () => {
+    mockFetch([json(429, { error: { message: 'Rate limit reached on requests per day (RPD): Limit 1000, Used 1000. Please try again in 1m26.4s.' } })]);
+    const err = (await chat('gsk_x', REQ).catch((e: unknown) => e)) as BusError;
+    expect(err.code).toBe('RATE_LIMIT');
+    expect(err.daily).toBe(true);
+    expect(err.retryAfter).toBe(87);
+    expect(err.toJSON().daily).toBe(true);
   });
 
   it('maps auth and retired-model errors', async () => {
@@ -105,6 +115,7 @@ describe('listModels', () => {
           { id: 'openai/gpt-oss-120b', active: true },
           { id: 'openai/gpt-oss-safeguard-20b', active: true },
           { id: 'old/model', active: false },
+          { id: 'allam-2-7b', active: true, context_window: 4096 },
         ],
       }),
     ]);

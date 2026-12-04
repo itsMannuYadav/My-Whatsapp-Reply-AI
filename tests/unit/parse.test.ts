@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanReply, extractJson, parseReplies, parseStyleGuide } from '../../src/shared/parse.ts';
+import { cleanReply, extractJson, parseReplies, parseStyleGuide, parseSummary } from '../../src/shared/parse.ts';
 
 describe('extractJson', () => {
   it('handles plain, fenced and prose-wrapped JSON', () => {
@@ -58,5 +58,22 @@ describe('parseStyleGuide', () => {
 
   it('rejects empty analyses', () => {
     expect(parseStyleGuide('{"summary":"","traits":[]}')).toBeNull();
+  });
+});
+
+describe('parseSummary', () => {
+  it('keeps short, real points and drops placeholders', () => {
+    const parts = parseSummary(
+      JSON.stringify({ gist: ['Release moved to Friday', '  '], forYou: ['Neha: send notes', 'None'], todo: ['n/a', 'QA Thursday', 'x'.repeat(400)] }),
+    );
+    expect(parts?.gist).toEqual(['Release moved to Friday']);
+    expect(parts?.forYou).toEqual(['Neha: send notes']);
+    expect(parts?.todo[0]).toBe('QA Thursday');
+    expect(parts?.todo[1]?.length).toBe(220);
+  });
+
+  it('returns null when there is nothing', () => {
+    expect(parseSummary('{"gist": [], "forYou": [], "todo": []}')).toBeNull();
+    expect(parseSummary('not json')).toBeNull();
   });
 });

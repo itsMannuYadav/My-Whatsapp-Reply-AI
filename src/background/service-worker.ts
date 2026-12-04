@@ -15,6 +15,8 @@ type Handler<T extends RequestType> = (req: Envelope<T>, sender: chrome.runtime.
 type Handlers = { [T in RequestType]: Handler<T> };
 
 const WHATSAPP = 'https://web.whatsapp.com/';
+/** chrome.storage.local key for where the user dragged the in-WhatsApp panel. */
+const PANEL_FLOAT = 'panelFloat';
 
 function isExtensionPage(sender: chrome.runtime.MessageSender): boolean {
   return sender.id === chrome.runtime.id && (sender.url ?? '').startsWith(`chrome-extension://${chrome.runtime.id}/`);
@@ -28,6 +30,7 @@ function isWhatsApp(sender: chrome.runtime.MessageSender): boolean {
 const CONTENT_ALLOWED = new Set<RequestType>([
   'state/get',
   'suggest',
+  'summarize',
   'learn/ingest',
   'learn/inserted',
   'learn/sent',
@@ -36,6 +39,7 @@ const CONTENT_ALLOWED = new Set<RequestType>([
   'settings/update',
   'open/options',
   'open/welcome',
+  'panel/float',
 ]);
 
 /** Settings the in-WhatsApp panel is allowed to change. */
@@ -116,6 +120,8 @@ const handlers: Handlers = {
 
   suggest: (req) => engine.suggest(req.snapshot, req.tone, String(req.guidance ?? '').slice(0, 400), Boolean(req.force)),
 
+  summarize: (req) => engine.summarize(req.snapshot),
+
   'learn/ingest': (req) => engine.ingest(req.snapshot),
 
   'learn/inserted': async () => {
@@ -140,6 +146,21 @@ const handlers: Handlers = {
   'style/import': (req) => engine.importExamples(Array.isArray(req.examples) ? req.examples : [], req.contact ?? null),
 
   'contact/get': async (req) => (await store.getContacts())[req.chatKey] ?? null,
+
+  'panel/float': async (req) => {
+    if (req.pos === undefined) {
+      const got = (await chrome.storage.local.get(PANEL_FLOAT)) as Record<string, { x?: unknown; y?: unknown } | undefined>;
+      const pos = got[PANEL_FLOAT];
+      return pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) ? { x: Number(pos.x), y: Number(pos.y) } : null;
+    }
+    if (req.pos === null) {
+      await chrome.storage.local.remove(PANEL_FLOAT);
+      return null;
+    }
+    const pos = { x: Math.round(Number(req.pos.x) || 0), y: Math.round(Number(req.pos.y) || 0) };
+    await chrome.storage.local.set({ [PANEL_FLOAT]: pos });
+    return pos;
+  },
 
   'contact/update': (req) => engine.updateContact(req.chatKey, req.name, req.isGroup, req.patch ?? {}),
 

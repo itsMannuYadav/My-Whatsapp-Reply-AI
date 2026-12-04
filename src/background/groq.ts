@@ -27,6 +27,8 @@ export interface ChatResponse {
   content: string;
   model: string;
   totalTokens: number;
+  /** Token breakdown as Groq reports it (reasoning tokens are part of completion tokens). */
+  usage: { prompt: number; completion: number; reasoning: number };
   rateLimit: RateLimitInfo;
 }
 
@@ -63,11 +65,13 @@ export function readRateLimit(headers: Headers, now = Date.now()): RateLimitInfo
   const rt = num(headers.get('x-ratelimit-remaining-tokens'));
   const lt = num(headers.get('x-ratelimit-limit-tokens'));
   const reset = parseDuration(headers.get('x-ratelimit-reset-tokens'));
+  const resetRequests = parseDuration(headers.get('x-ratelimit-reset-requests'));
   if (rr !== undefined) info.remainingRequests = rr;
   if (lr !== undefined) info.limitRequests = lr;
   if (rt !== undefined) info.remainingTokens = rt;
   if (lt !== undefined) info.limitTokens = lt;
   if (reset !== undefined) info.tokensResetAt = now + reset * 1000;
+  if (resetRequests !== undefined) info.requestsResetAt = now + resetRequests * 1000;
   return info;
 }
 
@@ -83,15 +87,20 @@ async function errorBody(res: Response): Promise<GroqErrorBody> {
   }
 }
 
+export function isDailyLimit(message: string): boolean {
+  return /per day|\bRPD\b|\bTPD\b|requests per day|tokens per day/i.test(message);
+}
+
 function friendlyRateLimit(seconds: number | undefined, message: string): BusError {
-  const daily = /per day|\bRPD\b|\bTPD\b|requests per day|tokens per day/i.test(message);
+  const daily = isDailyLimit(message);
   const wait = seconds !== undefined ? Math.max(1, Math.ceil(seconds)) : daily ? 3600 : 20;
   return new BusError({
     code: 'RATE_LIMIT',
     message: daily
-      ? "You've reached Groq's free daily limit for this model. Switch to another model in settings or try again later."
+      ? "You've reached Groq's free daily limit for this model. Try again later, or pick another model in settings."
       : 'Groq’s free per-minute limit is cooling down.',
     retryAfter: wait,
+    ...(daily ? { daily } : {}),
   });
 }
 
@@ -144,7 +153,10 @@ export async function listModels(key: string): Promise<{ models: ModelInfo[]; la
   if (res.status === 429) throw friendlyRateLimit(parseDuration(res.headers.get('retry-after')), '');
   if (!res.ok) throw new BusError({ code: 'SERVER', message: `Groq returned an error (${res.status}). Try again in a moment.` });
   const body = (await res.json()) as { data?: { id: string; active?: boolean; context_window?: number }[] };
-  const live = (body.data ?? []).filter((m) => m.active !== false && !NON_CHAT_MODEL.test(m.id));
+  // Models with a small context window (e.g. Allam's 4K) can't fit a reply prompt plus its answer.
+  const live = (body.data ?? []).filter(
+    (m) => m.active !== false && !NON_CHAT_MODEL.test(m.id) && (m.context_window === undefined || m.context_window >= 8192),
+  );
   const liveIds = new Set(live.map((m) => m.id));
   const recommended = RECOMMENDED_MODELS.filter((m) => liveIds.has(m.id));
   const others: ModelInfo[] = live
@@ -208,7 +220,17 @@ export async function chat(key: string, req: ChatRequest): Promise<ChatResponse>
       const data = (await res.json()) as {
         model?: string;
         choices?: { message?: { content?: string | null } }[];
-        usage?: { total_tokens?: number };
+        usage?: {
+          total_tokens?: number;
+          prompt_tokens?: number;
+          completion_tokens?: number;
+          completion_tokens_details?: { reasoning_tokens?: number };
+        };
+      };
+      const usage = {
+        prompt: data.usage?.prompt_tokens ?? 0,
+        completion: data.usage?.completion_tokens ?? 0,
+        reasoning: data.usage?.completion_tokens_details?.reasoning_tokens ?? 0,
       };
       const content = data.choices?.[0]?.message?.content ?? '';
       if (!content.trim()) {
@@ -219,7 +241,7 @@ export async function chat(key: string, req: ChatRequest): Promise<ChatResponse>
         }
         throw new BusError({ code: 'BAD_OUTPUT', message: 'The model returned an empty answer. Try again.' });
       }
-      return { content, model: data.model ?? req.model, totalTokens: data.usage?.total_tokens ?? 0, rateLimit };
+      return { content, model: data.model ?? req.model, totalTokens: data.usage?.total_tokens ?? 0, usage, rateLimit };
     }
 
     const err = await errorBody(res);
@@ -247,7 +269,13 @@ export async function chat(key: string, req: ChatRequest): Promise<ChatResponse>
           continue;
         }
         if (err.error?.failed_generation) {
-          return { content: err.error.failed_generation, model: req.model, totalTokens: 0, rateLimit };
+          return {
+            content: err.error.failed_generation,
+            model: req.model,
+            totalTokens: 0,
+            usage: { prompt: 0, completion: 0, reasoning: 0 },
+            rateLimit,
+          };
         }
       }
       if (extras && /reasoning|include_reasoning|unsupported|not supported|unknown parameter|property/i.test(message)) {

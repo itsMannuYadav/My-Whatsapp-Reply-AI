@@ -119,7 +119,11 @@ export default function Features() {
         <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {(
             [
-              ['keyboard', 'Keyboard shortcuts', 'Alt+R for suggestions, Alt+1–3 to insert, Esc to close. The caret stays in the message box.', 'brand'],
+              ['listChecks', 'Catch me up', '200 messages in the group? One click: what’s going on, what’s asked of you (each with a Reply button), and the plans and dates.', 'brand'],
+              ['chevronRight', 'Next chat (Alt+N)', 'Jumps to the next chat waiting for your reply, @mentions first, muted groups skipped. Alt+1, Enter, Alt+N: a whole inbox in minutes.', 'mint'],
+              ['reply', 'Reads the whole thread', 'Sees who replied to what, keeps older messages that tag you, and answers the message you picked with Reply.', 'amber'],
+              ['pointer', 'Pick what to answer', 'Click (or Alt+click) the messages a reply should cover, from anyone and any time. One reply answers them all, the chatter stays out.', 'brand'],
+              ['keyboard', 'Keyboard shortcuts', 'Alt+R for suggestions, Alt+1–3 to insert, Alt+N next chat, Alt+C catch up, Esc to close.', 'mint'],
               ['undo', 'Undo', 'Inserting a suggestion over your draft? One click on Undo brings your draft back.', 'mint'],
               ['moon', 'Light and dark', 'Follows WhatsApp’s theme automatically, so it never looks out of place.', 'amber'],
               ['shield', 'Masks personal details', 'Phone numbers, e-mails, UPI ids, links, card numbers and OTPs are replaced before anything reaches Groq.', 'mint'],

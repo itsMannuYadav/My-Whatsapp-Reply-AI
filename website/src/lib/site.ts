@@ -14,7 +14,7 @@ export const SITE = {
   /** Support page or mailto: link. */
   supportUrl: '',
   groqKeysUrl: 'https://console.groq.com/keys',
-  version: '1.0.0',
+  version: '1.1.0',
 } as const;
 
 export const NAV = [

@@ -54,7 +54,7 @@ describe('computeStyleStats', () => {
 
 describe('self description and edit rules', () => {
   it('turns the onboarding answers into instructions', () => {
-    const lines = describeSelf({ language: 'hinglish', emoji: 'lots', length: 'short', vibes: ['funny'], notes: 'never uses full stops' });
+    const lines = describeSelf({ language: 'hinglish', emoji: 'lots', length: 'short', gender: 'auto', names: [], vibes: ['funny'], notes: 'never uses full stops' });
     expect(lines.join(' ')).toMatch(/Hinglish.*Loves emojis.*short.*funny.*never uses full stops/s);
   });
 

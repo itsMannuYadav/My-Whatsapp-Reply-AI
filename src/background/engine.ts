@@ -2,27 +2,37 @@
  * The extension's brain, running in the service worker: generates suggestions, learns from what
  * the user sends, and keeps the style profile up to date.
  */
-import { LIMITS } from '../shared/constants.ts';
+import { LIMITS, OVERFLOW_ORDER } from '../shared/constants.ts';
 import { applyEdit, diffEdit, examplesFromMessages, makeExample, mergeExamples } from '../shared/learning.ts';
 import { BusError } from '../shared/messages.ts';
-import { parseReplies, parseStyleGuide } from '../shared/parse.ts';
-import { buildReplyPrompt, buildStyleAnalysisPrompt, formatGuide, pendingMessages, REPLY_SCHEMA, STYLE_SCHEMA } from '../shared/prompt.ts';
-import { sampleForAnalysis, selectExamples } from '../shared/retrieval.ts';
+import { parseReplies, parseStyleGuide, parseSummary } from '../shared/parse.ts';
+import { buildStyleAnalysisPrompt, buildSummaryPrompt, formatGuide, replyTargets, STYLE_SCHEMA, SUMMARY_SCHEMA } from '../shared/prompt.ts';
+import { replyRequest } from '../shared/reply-request.ts';
+import { sampleForAnalysis } from '../shared/retrieval.ts';
 import { computeStyleStats, describeStats, styleStrength } from '../shared/style.ts';
-import { hash } from '../shared/text.ts';
+import { estimateTokens, hash } from '../shared/text.ts';
 import type {
   AppState,
   ChatSnapshot,
+  ChatSummary,
   ContactProfile,
   Example,
+  ReplyTarget,
   Settings,
   SuggestionResult,
   Tone,
 } from '../shared/types.ts';
 import { chat, type ChatRequest, type ChatResponse } from './groq.ts';
+import { block, planModels, recordHeaders, type ModelQuota, type QuotaMap } from './quota.ts';
 import * as store from './store.ts';
 
 const VERSION = chrome.runtime.getManifest().version;
+
+/** Typical answer size for 3 replies (measured: ~150–300 tokens including short reasoning). */
+const EXPECTED_REPLY_TOKENS = 350;
+
+/** When the user last asked for replies; background style analysis waits for a quiet moment. */
+let lastSuggestAt = 0;
 
 export async function getState(): Promise<AppState> {
   const [settings, key, profile, editPrefs, corpus, contacts, usage] = await Promise.all([
@@ -35,7 +45,7 @@ export async function getState(): Promise<AppState> {
     store.getUsage(),
   ]);
   const self = profile.self;
-  const hasSelf = self.language !== 'auto' || self.vibes.length > 0 || self.notes.trim().length > 0;
+  const hasSelf = self.language !== 'auto' || self.gender !== 'auto' || self.vibes.length > 0 || self.notes.trim().length > 0;
   return {
     version: VERSION,
     hasKey: key.has,
@@ -56,27 +66,97 @@ async function requireKey(): Promise<string> {
   return key;
 }
 
-/** Runs a chat request on the chosen model, falling back to the backup model if Groq retired it. */
-async function chatWithFallback(key: string, settings: Settings, req: Omit<ChatRequest, 'model'>): Promise<ChatResponse> {
-  const models = [...new Set([settings.model, settings.fallbackModel].filter(Boolean))];
-  let lastError: unknown = null;
-  for (const model of models) {
+// ---------------------------------------------------------------------------------------------
+// Model routing on the free tier
+
+/**
+ * Models a request may use, in order. Groq's free limits are per model, so when one model's minute
+ * is used up the request goes to the next instead of failing. Replies: the user's model, then the
+ * free models best at Indian chats, then the user's backup. Style analysis starts from the backup
+ * and uses the user's model last, so it never eats the quota their replies come from.
+ */
+export function modelOrder(settings: Pick<Settings, 'model' | 'fallbackModel'>, purpose: 'reply' | 'analysis'): string[] {
+  const order =
+    purpose === 'reply'
+      ? [settings.model, ...OVERFLOW_ORDER, settings.fallbackModel]
+      : [settings.fallbackModel, ...OVERFLOW_ORDER.filter((m) => m !== settings.model), settings.model];
+  return [...new Set(order.filter(Boolean))];
+}
+
+async function getQuotas(): Promise<QuotaMap> {
+  const got = await chrome.storage.session.get('quota');
+  return (got.quota ?? {}) as QuotaMap;
+}
+
+async function saveQuota(model: string, q: ModelQuota): Promise<void> {
+  const quotas = await getQuotas();
+  quotas[model] = q;
+  await chrome.storage.session.set({ quota: quotas });
+}
+
+const MODEL_GONE_SECONDS = 6 * 60 * 60;
+
+function limitError(waitMs: number, daily: boolean): BusError {
+  return new BusError({
+    code: 'RATE_LIMIT',
+    message: daily
+      ? "You've used today's free Groq limit on every model. It resets within a day."
+      : 'Groq’s free per-minute limit is cooling down.',
+    retryAfter: Math.max(1, Math.ceil(waitMs / 1000)),
+    ...(daily ? { daily } : {}),
+  });
+}
+
+/**
+ * Runs a chat request on the first model with room for it. `need` is the expected size in tokens
+ * (prompt plus answer), compared with what Groq said was left on each model's per-minute budget.
+ */
+async function routedChat(
+  key: string,
+  settings: Settings,
+  req: Omit<ChatRequest, 'model'>,
+  need: number,
+  purpose: 'reply' | 'analysis',
+): Promise<ChatResponse> {
+  const order = modelOrder(settings, purpose);
+  const quotas = await getQuotas();
+  const plan = planModels(order, quotas, need, Date.now());
+  if (plan.ready.length === 0) throw limitError(plan.waitMs, plan.daily);
+
+  let lastError: BusError | null = null;
+  let chosenGone = false;
+  for (const model of plan.ready) {
     try {
       const res = await chat(key, { ...req, model });
-      if (model !== settings.model) {
-        // Remember the working model so the next request does not fail first.
+      await saveQuota(model, recordHeaders(quotas[model], res.rateLimit));
+      if (chosenGone && purpose === 'reply') {
+        // Groq retired the user's model: remember a working one so the next request does not fail first.
         await store.updateSettings({ model });
       }
       return res;
     } catch (err) {
-      lastError = err;
-      if (err instanceof BusError && err.code === 'MODEL') continue;
+      if (!(err instanceof BusError)) throw err;
+      if (err.code === 'RATE_LIMIT') {
+        quotas[model] = block(quotas[model], err.retryAfter ?? 20, err.daily, Date.now());
+        await saveQuota(model, quotas[model]);
+        lastError = err;
+        continue;
+      }
+      if (err.code === 'MODEL') {
+        quotas[model] = block(quotas[model], MODEL_GONE_SECONDS, false, Date.now());
+        await saveQuota(model, quotas[model]);
+        if (model === settings.model) chosenGone = true;
+        lastError = err;
+        continue;
+      }
       throw err;
     }
   }
-  throw lastError instanceof BusError
-    ? new BusError({ code: 'MODEL', message: `${lastError.message} Pick another model in settings.` })
-    : new BusError({ code: 'MODEL', message: 'No available model. Pick one in settings.' });
+  if (lastError?.code === 'RATE_LIMIT') {
+    const again = planModels(order, quotas, need, Date.now());
+    throw limitError(again.waitMs, again.daily);
+  }
+  throw new BusError({ code: 'MODEL', message: `${lastError?.message ?? 'No available model.'} Pick another model in settings.` });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -177,10 +257,27 @@ async function cacheSet(key: string, result: SuggestionResult): Promise<void> {
   await chrome.storage.session.set({ cache: Object.fromEntries(entries) });
 }
 
-function validSnapshot(s: ChatSnapshot): ChatSnapshot {
+function validTarget(t: ReplyTarget | undefined): ReplyTarget | null {
+  if (!t || typeof t.text !== 'string' || !t.text.trim()) return null;
+  return {
+    fromMe: Boolean(t.fromMe),
+    text: t.text.slice(0, 2000),
+    ...(t.id ? { id: String(t.id).slice(0, 200) } : {}),
+    ...(t.sender ? { sender: String(t.sender).slice(0, 60) } : {}),
+  };
+}
+
+function validSnapshot(s: ChatSnapshot, maxMessages: number = LIMITS.readMessages): ChatSnapshot {
   if (!s || typeof s.chatKey !== 'string' || !Array.isArray(s.messages)) {
     throw new BusError({ code: 'INVALID', message: 'Could not read this chat.' });
   }
+  const replyTo = validTarget(s.replyTo);
+  const picked = Array.isArray(s.picked)
+    ? s.picked
+        .slice(0, LIMITS.pickedMessages)
+        .map(validTarget)
+        .filter((t): t is ReplyTarget => t !== null)
+    : [];
   return {
     chatKey: s.chatKey.slice(0, 64),
     nameKey: String(s.nameKey ?? '').slice(0, 64),
@@ -188,14 +285,26 @@ function validSnapshot(s: ChatSnapshot): ChatSnapshot {
     isGroup: Boolean(s.isGroup),
     messages: s.messages
       .filter((m) => m && typeof m.text === 'string')
-      .slice(-60)
+      .slice(-maxMessages)
       .map((m) => ({
         id: String(m.id ?? '').slice(0, 200),
         fromMe: Boolean(m.fromMe),
         text: m.text.slice(0, 2000),
         ...(m.sender ? { sender: String(m.sender).slice(0, 60) } : {}),
         ...(m.time ? { time: String(m.time).slice(0, 24) } : {}),
+        ...(m.quote && typeof m.quote.text === 'string' && m.quote.text.trim()
+          ? {
+              quote: {
+                fromMe: Boolean(m.quote.fromMe),
+                text: m.quote.text.slice(0, 600),
+                ...(m.quote.sender ? { sender: String(m.quote.sender).slice(0, 60) } : {}),
+              },
+            }
+          : {}),
       })),
+    ...(typeof s.unreadFrom === 'string' && s.unreadFrom ? { unreadFrom: s.unreadFrom.slice(0, 200) } : {}),
+    ...(replyTo ? { replyTo } : {}),
+    ...(picked.length > 0 ? { picked } : {}),
   };
 }
 
@@ -207,36 +316,19 @@ export async function suggest(raw: ChatSnapshot, tone: Tone, guidance: string, f
   const contact = await touchContact(snapshot);
   if (contact.excluded) throw new BusError({ code: 'EXCLUDED', message: 'Replies are paused for this chat.' });
 
+  const summary = await getSummary(snapshot.chatKey);
   const recent = snapshot.messages.slice(-6).map((m) => `${m.fromMe ? 1 : 0}${m.id}${m.text}`);
-  const cacheKey = hash(JSON.stringify([snapshot.chatKey, recent, tone, guidance.trim(), settings.model, settings.language, settings.replyLength]));
+  const cacheKey = hash(
+    JSON.stringify([snapshot.chatKey, recent, replyTargets(snapshot).map((t) => t.id ?? t.text), summary?.at ?? 0, tone, guidance.trim(), settings.model, settings.language, settings.replyLength]),
+  );
   if (!force) {
     const hit = await cacheGet(cacheKey);
     if (hit) return { ...hit, cached: true, latencyMs: 0 };
   }
 
   const [profile, editPrefs, corpus] = await Promise.all([store.getProfile(), store.getEditPrefs(), store.getCorpus()]);
-  const pending = pendingMessages(snapshot.messages);
-  const incoming = (pending.length > 0 ? pending : snapshot.messages.slice(-1)).map((m) => m.text).join('\n');
-  const examples = selectExamples(corpus, {
-    chatKeys: [snapshot.chatKey, snapshot.nameKey].filter(Boolean),
-    incoming,
-    limit: LIMITS.fewShot,
-    maxChars: 2600,
-  });
-
-  const prompt = buildReplyPrompt({
-    snapshot,
-    tone,
-    guidance,
-    language: settings.language,
-    replyLength: settings.replyLength,
-    contextMessages: settings.contextMessages,
-    maskPII: settings.maskPII,
-    profile,
-    editPrefs,
-    contact,
-    examples,
-  });
+  const { request, estimatedTokens } = replyRequest({ snapshot, tone, guidance, settings, profile, editPrefs, contact, corpus, summary });
+  lastSuggestAt = Date.now();
 
   const requestId = crypto.randomUUID();
   const started = performance.now();
@@ -246,12 +338,7 @@ export async function suggest(raw: ChatSnapshot, tone: Tone, guidance: string, f
   let rateLimit;
   // A second attempt at a lower temperature if the first answer could not be parsed.
   for (const temperature of [settings.temperature, Math.min(0.5, settings.temperature)]) {
-    const res = await chatWithFallback(key, settings, {
-      messages: prompt.messages,
-      temperature,
-      maxTokens: 1100,
-      schema: REPLY_SCHEMA,
-    });
+    const res = await routedChat(key, settings, { ...request, temperature }, estimatedTokens + EXPECTED_REPLY_TOKENS, 'reply');
     tokens += res.totalTokens;
     model = res.model;
     rateLimit = res.rateLimit;
@@ -271,6 +358,65 @@ export async function suggest(raw: ChatSnapshot, tone: Tone, guidance: string, f
   };
   await cacheSet(cacheKey, result);
   return result;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Catch me up
+
+/** Summaries live in session storage (cleared when the browser closes), a few hours each. */
+async function getSummaries(): Promise<Record<string, ChatSummary>> {
+  const got = await chrome.storage.session.get('summaries');
+  return (got.summaries ?? {}) as Record<string, ChatSummary>;
+}
+
+async function getSummary(chatKey: string): Promise<ChatSummary | null> {
+  const s = (await getSummaries())[chatKey];
+  return s && Date.now() - s.at < LIMITS.summaryTtlMs ? s : null;
+}
+
+async function saveSummary(summary: ChatSummary): Promise<void> {
+  const all = await getSummaries();
+  all[summary.chatKey] = summary;
+  const kept = Object.entries(all)
+    .filter(([, v]) => Date.now() - v.at < LIMITS.summaryTtlMs)
+    .sort((a, b) => b[1].at - a[1].at)
+    .slice(0, 20);
+  await chrome.storage.session.set({ summaries: Object.fromEntries(kept) });
+}
+
+/** "Catch me up": what a busy chat is about and what is being asked of the user. */
+export async function summarize(raw: ChatSnapshot): Promise<ChatSummary> {
+  const snapshot = validSnapshot(raw, LIMITS.summaryMessages);
+  const settings = await store.getSettings();
+  if (!settings.enabled) throw new BusError({ code: 'DISABLED', message: 'Reply suggestions are turned off.' });
+  const key = await requireKey();
+  const contact = await touchContact(snapshot);
+  if (contact.excluded) throw new BusError({ code: 'EXCLUDED', message: 'Replies are paused for this chat.' });
+  if (snapshot.messages.length === 0) throw new BusError({ code: 'INVALID', message: 'There is nothing to catch up on in this chat yet.' });
+
+  const profile = await store.getProfile();
+  const prompt = buildSummaryPrompt({ snapshot, names: profile.self.names ?? [], maskPII: settings.maskPII });
+  lastSuggestAt = Date.now();
+  const res = await routedChat(
+    key,
+    settings,
+    { messages: prompt.messages, temperature: 0.3, maxTokens: LIMITS.summaryMaxTokens, schema: SUMMARY_SCHEMA },
+    prompt.estimatedTokens + 450,
+    'reply',
+  );
+  await store.recordUsage({ requests: 1, tokens: res.totalTokens, rateLimit: res.rateLimit });
+  const parts = parseSummary(res.content);
+  if (!parts) throw new BusError({ code: 'BAD_OUTPUT', message: 'The summary came back empty. Try again.' });
+  const summary: ChatSummary = {
+    chatKey: snapshot.chatKey,
+    ...parts,
+    messages: prompt.count,
+    upTo: snapshot.messages[snapshot.messages.length - 1]?.id ?? '',
+    at: Date.now(),
+    model: res.model,
+  };
+  await saveSummary(summary);
+  return summary;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -368,9 +514,16 @@ export function analyzeStyle(): Promise<AppState> {
         });
       }
       const stats = computeStyleStats(corpus.map((e) => e.reply));
-      const samples = sampleForAnalysis(corpus, LIMITS.analysisSamples, Math.round(LIMITS.analysisTokens * 3.5) - 2500);
+      const samples = sampleForAnalysis(corpus, LIMITS.analysisSamples, LIMITS.analysisTokens);
       const messages = buildStyleAnalysisPrompt(samples, stats ? describeStats(stats) : [], settings.maskPII);
-      const res = await chatWithFallback(key, settings, { messages, temperature: 0.4, maxTokens: 1500, schema: STYLE_SCHEMA });
+      const need = messages.reduce((s, m) => s + estimateTokens(m.content), 0) + LIMITS.analysisMaxTokens;
+      const res = await routedChat(
+        key,
+        settings,
+        { messages, temperature: 0.4, maxTokens: LIMITS.analysisMaxTokens, schema: STYLE_SCHEMA },
+        need,
+        'analysis',
+      );
       await store.recordUsage({ requests: 1, tokens: res.totalTokens, rateLimit: res.rateLimit });
       const parts = parseStyleGuide(res.content);
       if (!parts) throw new BusError({ code: 'BAD_OUTPUT', message: 'The style analysis came back empty. Try again.' });
@@ -403,6 +556,8 @@ async function maybeAutoRefresh(): Promise<void> {
       store.getKeyHint(),
     ]);
     if (!settings.autoRefreshStyle || !key.has || profile.guideSource === 'user' || analysing) return;
+    // Never while the user is asking for replies: wait for a quiet moment (the next learned message retries).
+    if (Date.now() - lastSuggestAt < LIMITS.refreshQuietMs) return;
     const first = profile.guideSource === 'none' && corpus.length >= 40;
     const grown =
       corpus.length - profile.analyzedCorpusSize >= LIMITS.refreshGrowth && Date.now() - profile.analyzedAt >= LIMITS.refreshIntervalMs;
@@ -425,6 +580,11 @@ export async function updateStyle(guide: string | undefined, self: AppState['pro
         language: self.language,
         emoji: self.emoji,
         length: self.length,
+        gender: self.gender === 'female' || self.gender === 'male' || self.gender === 'neutral' ? self.gender : 'auto',
+        names: (Array.isArray(self.names) ? self.names : (profile.self.names ?? []))
+          .map((n) => String(n).replace(/[\r\n,@]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30))
+          .filter((n) => n.length >= 2)
+          .slice(0, 6),
         vibes: self.vibes.slice(0, 8).map((v) => String(v).slice(0, 24)),
         notes: String(self.notes ?? '').slice(0, 400),
       };

@@ -27,7 +27,7 @@ export const FAQS: Faq[] = [
     group: 'Basics',
     q: 'What does My WhatsApp Reply AI do?',
     a: [
-      'It adds a small “Replies” button above the message box in WhatsApp Web. Tap it (or press Alt+R) and it reads the open conversation and suggests three replies written the way you text: your words, your Hinglish, your emojis.',
+      'It adds a small “Replies” button above the message box in WhatsApp Web. Tap it (or press Alt+R) and it reads the open conversation and suggests three replies written the way you text: your words, your Hinglish, your emojis. Drag the panel by its title bar to put it anywhere.',
       'Click one and it goes into the message box. You can edit it and you press Enter yourself. It never sends anything on its own.',
     ],
   },
@@ -95,14 +95,36 @@ export const FAQS: Faq[] = [
     group: 'Groq & cost',
     q: 'What happens if I hit Groq’s free limit?',
     a: [
-      'The panel says so in plain words, counts down Groq’s cool-down (usually seconds) and retries on its own. Each suggestion is one short request, so normal use stays well inside the free per-minute and daily limits.',
+      'Usually nothing you notice: Groq’s free limits are per model, so when one model’s minute is used up Reply AI asks another free model instead. Only if every model is busy does the panel say so, count down the cool-down (usually seconds) and retry on its own. Each suggestion is one short request, so normal use stays well inside the free limits.',
     ],
   },
   {
     group: 'Using it',
     q: 'What are the keyboard shortcuts?',
     a: [
-      'Alt+R opens the suggestions (or refreshes them). Alt+1, Alt+2 and Alt+3 insert a suggestion. Esc closes the panel. Alt+Shift+R opens the suggestions too, and from any other tab it jumps to WhatsApp Web. You can change it at chrome://extensions/shortcuts.',
+      'Alt+R opens the suggestions (or refreshes them). Alt+1, Alt+2 and Alt+3 insert a suggestion. Alt+N opens the next chat waiting for your reply (chats that @mention you first, muted ones skipped), and Alt+C catches you up on the open chat. Alt+click a message to pick it for your reply (pick several and one reply answers them all). Esc closes the panel. Alt+Shift+R opens the suggestions too, and from any other tab it jumps to WhatsApp Web. You can change it at chrome://extensions/shortcuts.',
+    ],
+  },
+  {
+    group: 'Using it',
+    q: 'I get hundreds of messages a day. How does it help?',
+    a: [
+      'Three ways. “Catch me up” (the ✓ list button, or Alt+C) reads a busy chat and tells you what’s going on, what people are asking you, and any plans or dates, with a Reply button next to each ask. “Next” (Alt+N) opens the next chat waiting for your reply, chats that @mention you first and muted groups skipped, with suggestions already on their way: Alt+1, Enter, Alt+N, and on to the next one. And in groups, add the names people call you in Settings → My style: a question tagged to you twenty messages ago still gets answered, not the chatter after it.',
+      'It never sends anything by itself. Every message still goes out only when you press Enter, which keeps your WhatsApp account safe.',
+    ],
+  },
+  {
+    group: 'Using it',
+    q: 'Can it reply to an older message, not just the last one?',
+    a: [
+      'Yes. Pick WhatsApp’s own Reply on that message (hover it, open the little arrow menu, choose Reply, or swipe it on a touchscreen). The panel shows “Replying to …” and all three suggestions answer that message, even in a busy group where newer messages came after it. Cancel the Reply and it goes back to the newest message.',
+    ],
+  },
+  {
+    group: 'Using it',
+    q: 'Can one reply answer several messages?',
+    a: [
+      'Yes. Click the pick button in the panel (the little pointer), or Alt+click a message, then click every message the reply should cover: Rohit’s question from the morning, Neha’s request after lunch, even something you said earlier. They get numbers in the chat, and when you click Done all three suggestions answer them together in one message, leaving out the chatter you didn’t pick. Sending the reply clears the picks.',
     ],
   },
   {

@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.1.0 · 2026-12-04
+
+Built around Groq's free limits, and tested with chats from across India.
+
+- Stays inside the free limits whatever the language: a request is about 1,000–1,600 tokens, token counts are now estimated per script (Hindi, Bengali, Tamil, Punjabi and other Indian scripts cost 2–3 times more than English), so Indian-language chats and the style analysis no longer outgrow Groq's per-minute limit.
+- Groq's free limits are per model: when the chosen model's minute is used up, the request goes to another free model (Qwen, then GPT-OSS 20B) instead of waiting. The countdown only appears when every model is busy, and says when it is the daily limit.
+- The background style analysis runs on the backup model, and only when you haven't asked for replies for a while. Switching chats with the panel open waits a moment, so flicking through chats doesn't spend the quota; automatic requests are spaced out.
+- An emoji or sticker gets emoji replies. Greetings, good-morning forwards and festival wishes get short, warm answers. Sad news (a loss, an illness, an accident) gets only gentle, supportive replies. Photos, voice notes, stickers, GIFs and forwarded messages are recognised.
+- Replies keep the chat's language and script: Hinglish, Marathi, Tamil, Bengali, Punjabi, Gujarati, Telugu, Kannada, Malayalam, Assamese, Odia, in Latin letters or their own script. Hindi-type replies say "aa rahi hu" or "aa raha hu" correctly: read from your own verbs (or how the other person writes to you), neutral when unsure, or set it yourself with “In Hindi, I say” in Settings → My style. Replies never assume a religion or invent plans and facts.
+- Replying to a specific message: pick WhatsApp's Reply on any message, in a group or a one-to-one chat, and the suggestions answer that message (even with newer ones below it). The panel shows “Replying to …”, and cancelling the Reply goes back to the newest message.
+- Pick the messages to reply to: click the pick button (or Alt+click any message) and click the messages a reply should cover, from different people and from different times, your own included. They are numbered in the chat, and all three suggestions answer them together in one message. Done (or Esc) writes the replies, Edit and Clear change the picks, and sending the reply lets them go.
+- Understands the whole conversation, not just the last few lines: threads are read (who replied to whom), the picked message comes with what was said around it, and older messages that tag you or reply to you stay in context however much chatter followed. Add the names people call you (Settings → My style) and a question tagged to you 20 messages ago still gets the answer, not the lunch plans after it. When someone asks several things at once, every option answers all of them.
+- Catch me up (Alt+C, or the hint when a chat has many unread messages): what's going on, what is asked of you, with a Reply button for each, and the plans, dates and deadlines. Later suggestions in that chat use the summary as background.
+- Next chat (Alt+N, or “Next” in the panel): opens the next chat waiting for your reply, @mentions first, muted groups skipped, with suggestions on their way. After you send, the toast offers the next one. Nothing is ever sent for you.
+- Fixed: pressing Enter right after Alt+1 could put the reply back in the message box after sending it.
+- The panel can be dragged anywhere by its title bar (double-click or the ⤓ button puts it back), it is shorter when docked, and the chat keeps its newest messages visible above it.
+- Small-context models (under 8K) are no longer offered.
+
 ## 1.0.0 · 2026-12-04
 
 First release.

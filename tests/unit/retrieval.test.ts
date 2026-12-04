@@ -14,26 +14,26 @@ const corpus = [
 
 describe('selectExamples', () => {
   it('prefers replies to similar messages, from the same chat, and user-corrected ones', () => {
-    const picked = selectExamples(corpus, { chatKeys: ['c1'], incoming: 'kab aa rahe ho?', limit: 2, maxChars: 2000, now: NOW });
+    const picked = selectExamples(corpus, { chatKeys: ['c1'], incoming: 'kab aa rahe ho?', limit: 2, maxTokens: 600, now: NOW });
     expect(picked.map((e) => e.reply)).toContain('nikal gaya hu, 15 min');
     expect(picked.map((e) => e.reply)).toContain('bas 10 min me');
   });
 
   it('avoids near-duplicate replies and respects the character budget', () => {
-    const picked = selectExamples(corpus, { chatKeys: [], incoming: 'kab aa rha hai', limit: 5, maxChars: 2000, now: NOW });
+    const picked = selectExamples(corpus, { chatKeys: [], incoming: 'kab aa rha hai', limit: 5, maxTokens: 600, now: NOW });
     expect(picked.filter((e) => e.reply === 'bas 10 min me')).toHaveLength(1);
-    const tiny = selectExamples(corpus, { chatKeys: [], incoming: 'kab', limit: 5, maxChars: 60, now: NOW });
+    const tiny = selectExamples(corpus, { chatKeys: [], incoming: 'kab', limit: 5, maxTokens: 18, now: NOW });
     expect(tiny.length).toBeLessThanOrEqual(1);
   });
 
   it('returns nothing for an empty corpus', () => {
-    expect(selectExamples([], { chatKeys: [], incoming: 'hi', limit: 3, maxChars: 100 })).toEqual([]);
+    expect(selectExamples([], { chatKeys: [], incoming: 'hi', limit: 3, maxTokens: 30 })).toEqual([]);
   });
 });
 
 describe('sampleForAnalysis', () => {
   it('samples unique replies across the corpus within the budget', () => {
-    const s = sampleForAnalysis(corpus, 10, 1000);
+    const s = sampleForAnalysis(corpus, 10, 300);
     expect(new Set(s).size).toBe(s.length);
     expect(s.length).toBe(4);
   });

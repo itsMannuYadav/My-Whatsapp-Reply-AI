@@ -129,6 +129,7 @@ function styleSection(): HTMLElement {
       ['Hinglish', l.hinglish, '#8b5cf6'],
       ['Roman Hindi', l.hindiRoman, '#14b8a6'],
       ['हिंदी', l.devanagari, '#f59e0b'],
+      ['Other Indian', l.other ?? 0, '#ec4899'],
     ];
     const bar = h('div', { class: 'lang-bar' });
     for (const [, v, color] of parts) {
@@ -225,9 +226,18 @@ function styleSection(): HTMLElement {
 function selfBlock(): HTMLElement {
   const self: SelfDescription = { ...state.profile.self, vibes: [...state.profile.self.vibes] };
   const notes = h('textarea', { class: 'textarea', value: self.notes, maxLength: 400, placeholder: 'e.g. I reply late at night, use “bhai” a lot, never use full stops 😅' });
+  const names = h('input', {
+    class: 'input',
+    type: 'text',
+    value: (self.names ?? []).join(', '),
+    maxLength: 160,
+    placeholder: 'e.g. Mannu, Manish, MY bhai',
+    attrs: { 'aria-label': 'Names people call you, separated by commas', autocomplete: 'off', spellcheck: 'false' },
+  });
   const save = h('button', { type: 'button', class: 'btn btn-primary' }, icon('check', 16, 2.4), 'Save');
   save.addEventListener('click', () => {
     self.notes = notes.value;
+    self.names = names.value.split(',').map((n) => n.trim()).filter(Boolean);
     void send('style/update', { self })
       .then((s) => {
         state = s;
@@ -238,7 +248,14 @@ function selfBlock(): HTMLElement {
   return block(
     'user',
     'How you describe yourself',
-    'Used until Reply AI has learned enough from your real messages.',
+    'Used until Reply AI has learned enough from your real messages. “In Hindi, I say” and your names always apply.',
+    h(
+      'div',
+      { class: 'field' },
+      h('span', { class: 'label', text: 'What people call you' }),
+      names,
+      h('span', { class: 'help', text: 'Your name and nicknames, separated by commas. In groups, messages that use them (or @mention you) are treated as meant for you, and “Catch me up” lists what they ask of you.' }),
+    ),
     h(
       'div',
       { class: 'grid-2' },
@@ -286,6 +303,22 @@ function selfBlock(): HTMLElement {
           self.length,
           (v) => (self.length = v),
           'Length',
+        ),
+      ),
+      h(
+        'div',
+        { class: 'field' },
+        h('span', { class: 'label', text: 'In Hindi, I say' }),
+        seg(
+          [
+            { value: 'auto', label: 'Detect it' },
+            { value: 'female', label: '“aa rahi hu”' },
+            { value: 'male', label: '“aa raha hu”' },
+            { value: 'neutral', label: 'Keep neutral' },
+          ] as const,
+          self.gender,
+          (v) => (self.gender = v),
+          'Verb forms Reply AI uses for you in Hindi',
         ),
       ),
       h(
@@ -969,6 +1002,9 @@ function repliesSection(): HTMLElement {
         { class: 'shortcuts' },
         sc(['Alt', 'R'], 'Open the panel / get new suggestions'),
         sc(['Alt', '1 · 2 · 3'], 'Insert suggestion 1, 2 or 3'),
+        sc(['Alt', 'N'], 'Next chat waiting for a reply (@mentions first)'),
+        sc(['Alt', 'C'], 'Catch me up on this chat'),
+        sc(['Alt', 'click'], 'Pick a message to reply to (pick several and one reply covers them all)'),
         sc(['Esc'], 'Close the panel'),
         sc(['Alt', 'Shift', 'R'], 'From any tab: jump to WhatsApp and suggest'),
       ),

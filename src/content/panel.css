@@ -37,7 +37,6 @@
   font: 13.5px/1.45 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Roboto, Arial, sans-serif,
     'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
   -webkit-font-smoothing: antialiased;
-  container-type: inline-size;
 }
 
 .root[data-theme='dark'] {
@@ -227,7 +226,9 @@ kbd {
   bottom: 0;
   display: flex;
   flex-direction: column;
-  max-height: min(430px, 62vh);
+  /* Short enough that the messages being answered stay visible above it. */
+  max-height: min(360px, 52vh);
+  container-type: inline-size;
   border-radius: 18px;
   background: var(--bg);
   backdrop-filter: blur(20px) saturate(1.5);
@@ -264,6 +265,29 @@ kbd {
   gap: 10px;
   padding: 10px 10px 8px 14px;
   min-height: 46px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.bar button {
+  cursor: pointer;
+}
+
+/* Dragged away from the message box: anchored by its top edge so the bar stays under the pointer. */
+.root[data-float='true'] .panel {
+  top: 0;
+  bottom: auto;
+  transform-origin: top center;
+}
+
+.root[data-dragging='true'] .bar {
+  cursor: grabbing;
+}
+
+.root[data-dragging='true'] .panel {
+  transition: none;
+  box-shadow: 0 32px 70px -18px rgba(40, 24, 110, 0.45), 0 8px 20px -6px rgba(40, 24, 110, 0.2);
 }
 
 .brand {
@@ -322,6 +346,10 @@ kbd {
   gap: 2px;
 }
 
+.icon-btn[hidden] {
+  display: none;
+}
+
 .icon-btn {
   display: grid;
   place-items: center;
@@ -369,6 +397,279 @@ kbd {
 }
 
 /* ---------------------------------------------------------------- Cards */
+
+/* "Replying to …": the message picked with WhatsApp's Reply, which the suggestions answer. */
+.replying {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 12px 8px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--brand);
+  border-radius: 8px;
+  background: var(--brand-soft);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+  min-width: 0;
+}
+
+.replying[hidden] {
+  display: none;
+}
+
+.replying .icon {
+  flex: none;
+  color: var(--brand);
+}
+
+.replying-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.replying-text b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.replying-text {
+  flex: 1;
+}
+
+/* Picking messages: the strip says how many, the chat stays visible. */
+.replying[data-kind='picking'] {
+  border-left-style: dashed;
+}
+
+.strip-actions {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+  margin-left: 4px;
+}
+
+.strip-actions:empty {
+  display: none;
+}
+
+.strip-btn {
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.strip-btn:hover {
+  border-color: var(--brand);
+  color: var(--brand-ink);
+}
+
+.strip-btn.primary {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+
+.strip-btn.primary:hover {
+  background: var(--brand-ink);
+  color: #fff;
+}
+
+.pick-btn[aria-pressed='true'] {
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+}
+
+.root[data-picking='true'] .body,
+.root[data-picking='true'] .steer,
+.root[data-picking='true'] .catch-hint {
+  display: none;
+}
+
+.root[data-picking='true'] .replying {
+  margin-bottom: 10px;
+}
+
+/* "38 unread messages · Catch me up" */
+.catch-hint {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 12px 8px;
+  padding: 6px 10px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.catch-hint[hidden] {
+  display: none;
+}
+
+.catch-hint:hover {
+  background: var(--brand-soft);
+}
+
+.catch-hint .icon {
+  color: var(--brand);
+  flex: none;
+}
+
+.catch-hint .catch-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.catch-hint .catch-cta {
+  color: var(--brand-ink);
+  font-weight: 600;
+}
+
+/* "Next ›" — the next chat waiting for a reply */
+.next-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 6px 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.next-btn[hidden] {
+  display: none;
+}
+
+.next-btn:hover {
+  background: var(--brand);
+  color: #fff;
+}
+
+.next-count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 10.5px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.next-btn:hover .next-count {
+  background: #fff;
+  color: var(--brand-ink);
+}
+
+@container (max-width: 520px) {
+  .next-label {
+    display: none;
+  }
+}
+
+/* Catch me up */
+.summary {
+  display: grid;
+  gap: 10px;
+  padding: 2px 2px 4px;
+}
+
+.summary .sk {
+  height: 11px;
+}
+
+.sum-sec h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.sum-sec h4 .icon {
+  color: var(--brand);
+}
+
+.sum-sec ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 3px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.sum-sec ul.asks {
+  padding-left: 0;
+  list-style: none;
+  gap: 5px;
+}
+
+.sum-sec ul.asks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 10px;
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+  border: 1px solid var(--border);
+}
+
+.ask-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.btn.small {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.sum-sec .none {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sum-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sum-note {
+  color: var(--faint);
+  font-size: 11.5px;
+}
 
 .body {
   padding: 2px 12px 10px;

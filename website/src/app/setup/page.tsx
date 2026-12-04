@@ -66,7 +66,7 @@ const TROUBLE: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: '“Taking a quick breather”',
-    a: 'Groq’s free plan has a per-minute limit. The panel counts down the cool-down and retries on its own. If it happens a lot, switch to GPT-OSS 20B in settings, which is lighter on the quota.',
+    a: 'Groq’s free plan limits each model per minute and per day. Reply AI already moves to another free model when yours is busy, so you only see this when all of them are. The panel counts down and retries on its own.',
   },
   {
     q: 'The replies don’t sound like me yet',

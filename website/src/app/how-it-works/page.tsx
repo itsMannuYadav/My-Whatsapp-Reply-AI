@@ -134,9 +134,9 @@ export default function HowItWorks() {
         <div className="mt-10 grid gap-4 sm:grid-cols-2">
           {(
             [
-              ['Small, careful prompts', 'Each request stays around 3,000 tokens: the newest messages first and the best-matching examples, so it fits Groq’s free limits.'],
+              ['Small, careful prompts', 'Each request is about 1,000–1,600 tokens: the newest messages first and the best-matching examples, counted per script so Hindi, Tamil or Bengali chats fit Groq’s free limits too.'],
               ['Structured answers', 'Replies come back as strict JSON, with fallbacks if a model doesn’t support it, so cards never show garbled text.'],
-              ['Automatic fallback', 'If your model is retired or unavailable, it switches to your backup model and remembers.'],
+              ['Switches models at the limit', 'Groq’s free limits are per model. When your model’s minute is used up, the request goes to another free model instead of waiting. If your model is retired, it switches to your backup and remembers.'],
               ['Minimal permissions, no remote code', 'Everything it runs ships inside the extension. It can only reach web.whatsapp.com (to show the panel), api.groq.com and its own storage.'],
             ] as const
           ).map(([title, text]) => (

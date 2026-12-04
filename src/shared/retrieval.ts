@@ -4,15 +4,15 @@
  * variety that the model learns the voice rather than copying one message.
  */
 import type { Example } from './types.ts';
-import { jaccard, normalizedTokens, trigrams } from './text.ts';
+import { estimateTokens, jaccard, normalizedTokens, trigrams } from './text.ts';
 
 export interface RetrievalQuery {
   chatKeys: readonly string[];
   /** The latest incoming message(s) being answered. */
   incoming: string;
   limit: number;
-  /** Character budget for all chosen examples. */
-  maxChars: number;
+  /** Token budget for all chosen examples (see estimateTokens). */
+  maxTokens: number;
   now?: number;
 }
 
@@ -50,38 +50,39 @@ export function selectExamples(corpus: readonly Example[], q: RetrievalQuery): E
   scored.sort((a, b) => b.score - a.score);
 
   const chosen: Scored[] = [];
-  let chars = 0;
+  let tokens = 0;
   for (const s of scored) {
     if (chosen.length >= q.limit) break;
-    const size = s.ex.reply.length + s.ex.context.length + 16;
-    if (chars + size > q.maxChars) continue;
+    const size = estimateTokens(s.ex.reply) + estimateTokens(s.ex.context) + 6;
+    if (tokens + size > q.maxTokens) continue;
     // Variety: skip replies nearly identical to one already chosen.
     if (chosen.some((c) => jaccard(c.tokens, s.tokens) > 0.75)) continue;
     chosen.push(s);
-    chars += size;
+    tokens += size;
   }
   // Oldest first reads more naturally as "how Me has replied before".
   return chosen.map((c) => c.ex).sort((a, b) => a.ts - b.ts);
 }
 
-/** Random-but-deterministic sample of the user's own messages for style analysis. */
-export function sampleForAnalysis(corpus: readonly Example[], count: number, maxChars: number): string[] {
+/** Random-but-deterministic sample of the user's own messages for style analysis, within a token budget. */
+export function sampleForAnalysis(corpus: readonly Example[], count: number, maxTokens: number): string[] {
   if (corpus.length === 0) return [];
   // Spread across the corpus (and therefore across chats and time) rather than taking the newest.
   const step = Math.max(1, corpus.length / count);
   const picked: string[] = [];
   const seen = new Set<string>();
-  let chars = 0;
+  let tokens = 0;
   for (let i = 0; i < corpus.length && picked.length < count; i += step) {
     const ex = corpus[Math.floor(i)];
     if (ex === undefined) continue;
     const reply = ex.reply.trim();
     const key = reply.toLowerCase();
     if (reply.length < 2 || seen.has(key)) continue;
-    if (chars + reply.length > maxChars) break;
+    const size = estimateTokens(reply) + 1;
+    if (tokens + size > maxTokens) break;
     seen.add(key);
     picked.push(reply);
-    chars += reply.length + 1;
+    tokens += size;
   }
   return picked;
 }

@@ -59,17 +59,28 @@ WhatsApp Web tab                         Extension service worker               
 ```
 
 1. **Reading.** `src/content/wa.ts` finds the open conversation, its name and whether it's a group,
-   and the last messages with who sent them. All WhatsApp DOM knowledge lives in this one file, with
-   several fallbacks per element, so a WhatsApp redesign means fixing one place.
+   up to 80 recent messages with who sent them and which message each one replied to (threads), and
+   the message you picked WhatsApp's Reply on, if any (the suggestions then answer that one).
+   `src/content/picker.ts` lets you pick several messages (pick mode, or Alt+click) for one reply
+   that answers them all, numbering them in a layer of its own without touching WhatsApp's page. It
+   also reads the chat list for **Next chat** (Alt+N: the next chat waiting for a reply, @mentions
+   first, muted ones skipped) and the "N unread messages" divider for **Catch me up** (Alt+C).
+   All WhatsApp DOM knowledge lives in this one file, with several fallbacks per element, so a
+   WhatsApp redesign means fixing one place.
 2. **Context.** `src/background/engine.ts` builds the request (`src/shared/prompt.ts`): your style
    guide and statistics, the chat's relationship, notes and tone, the tone you picked, any "Steer it"
    instruction, and a handful of your past replies to similar messages
-   (`src/shared/retrieval.ts`). Phone numbers, e-mail/UPI ids, card numbers, links and one-time
-   codes are masked first (`src/shared/privacy.ts`).
+   (`src/shared/retrieval.ts`). The conversation is picked to fit the token budget: the newest
+   messages, the picked message with what was said around it, its thread, and older messages meant
+   for you (your names from Settings → My style, @mentions, replies to you) are kept, and filler is
+   dropped first. A "Catch me up" summary of the chat (kept in session storage for 6 hours) is added
+   as background. Phone numbers, e-mail/UPI ids, card numbers, links and one-time codes are masked
+   first (`src/shared/privacy.ts`).
 3. **Generating.** `src/background/groq.ts` calls Groq's OpenAI-compatible API with a strict JSON
-   schema, falling back to JSON mode and then plain text for models that don't support it, and to
-   the backup model if Groq no longer offers the chosen one. Rate limits become a friendly countdown with an
-   automatic retry. `src/shared/parse.ts` turns whatever comes back into exactly three clean replies.
+   schema, falling back to JSON mode and then plain text for models that don't support it.
+   Groq's free limits are per model, so `src/background/quota.ts` tracks each model's remaining
+   per-minute budget and a request goes to another free model when the chosen one is out; only when
+   every model is busy does the panel show a countdown with an automatic retry. `src/shared/parse.ts` turns whatever comes back into exactly three clean replies.
 4. **Inserting.** Clicking a suggestion (or Alt+1–3) types it into WhatsApp's message box the way a
    paste would, with Undo if it replaced a draft. Sending is always the user's Enter.
 5. **Learning** (only with consent). `src/shared/learning.ts` keeps your own messages from chats you
@@ -113,7 +124,9 @@ website/                 Next.js 16 static site (see website/README.md)
 - WhatsApp Web changes its markup from time to time. The e2e tests run against a fixture that
   mirrors WhatsApp's DOM hooks, not the live site, so check the real site after a WhatsApp update;
   `src/content/wa.ts` is the place to fix.
-- Groq's free tier has per-minute and per-day limits; the extension shows them and retries, but
-  heavy use can hit them.
+- Groq's free tier allows about 8,000 tokens a minute and 1,000 requests a day per model. A
+  suggestion uses about 1,000–1,600 tokens, and the extension spreads requests over the free
+  models, but very heavy use can still hit the limits. `npm run eval` measures token use and reply
+  quality against a real key (`scripts/eval`).
 - Not affiliated with WhatsApp or Meta. "WhatsApp" is a trademark of WhatsApp LLC, used here only to
   describe what the extension works with.

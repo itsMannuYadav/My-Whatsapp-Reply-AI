@@ -40,8 +40,16 @@ MADE FOR REAL CONVERSATIONS
 • 13 tones: Auto, Friendly, Casual, Funny, Caring, Professional, Formal, Empathetic, Excited, Sorry, Firm, Flirty, One-liner
 • "Steer it": type what the reply should say ("say yes but after 7") and all three are rewritten around it
 • Tell it who someone is to you (mom, boss, college group) and set a tone per chat
-• Group chats, follow-ups and conversation starters
+• Pick WhatsApp's Reply on any message and the suggestions answer that one
+• Or pick several messages (Alt+click) and one reply answers them all together
+• Group chats: reads threads, and a question tagged to you 20 messages ago still gets the answer
+• Follow-ups and conversation starters
 • Light and dark mode, keyboard shortcuts, Undo
+
+FOR BUSY INBOXES
+• Catch me up (Alt+C): what's going on in a busy chat, what's asked of you and the plans and dates, with a Reply button for each ask
+• Next chat (Alt+N): opens the next chat waiting for your reply, @mentions first, muted groups skipped
+• You still press Enter for every message: nothing is ever sent for you
 
 PRIVATE BY DESIGN
 • No account, no servers, no analytics, no ads

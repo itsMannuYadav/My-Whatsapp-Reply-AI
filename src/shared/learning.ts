@@ -24,6 +24,8 @@ export function isPlaceholder(text: string): boolean {
 function usableReply(text: string): boolean {
   const t = text.trim();
   if (t.length === 0 || isPlaceholder(t)) return false;
+  // Something Me forwarded was written by someone else: it says nothing about Me's style.
+  if (t.startsWith('[forwarded]')) return false;
   if (/^https?:\/\/\S+$/i.test(t)) return false;
   return true;
 }
@@ -81,7 +83,9 @@ export function examplesFromMessages(
     if (!m.fromMe || !usableReply(m.text)) return;
     // Older messages get slightly older timestamps so recency ordering stays meaningful.
     const ts = now - (messages.length - i) * 1000;
-    out.push(makeExample(chatKey, contextBefore(messages, i), m.text, source, `msg:${m.id || m.text}`, ts));
+    // A message sent with Reply answers the quoted one, not whatever came just before it.
+    const context = m.quote && !m.quote.fromMe ? m.quote.text : contextBefore(messages, i);
+    out.push(makeExample(chatKey, context, m.text, source, `msg:${m.id || m.text}`, ts));
   });
   return out;
 }

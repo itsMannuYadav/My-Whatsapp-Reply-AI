@@ -19,9 +19,17 @@
       .chat-item { display: flex; gap: 12px; align-items: center; padding: 12px 20px; cursor: pointer; border-top: 1px solid var(--line); }
       .chat-item:hover, .chat-item[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 8%, transparent); }
       .avatar { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; flex: none; }
-      .chat-item .meta { min-width: 0; }
-      .chat-item .meta b { display: block; }
-      .chat-item .meta span { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 220px; }
+      .chat-item [role="gridcell"] { display: flex; gap: 12px; align-items: center; flex: 1; min-width: 0; }
+      .chat-item .meta { min-width: 0; flex: 1; }
+      .chat-item .meta .name { display: block; font-weight: 700; }
+      .chat-item .meta .last { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 200px; }
+      .chat-item .badges { display: flex; gap: 4px; align-items: center; color: var(--muted); font-size: 12px; }
+      .chat-item .unread { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #22c55e; color: #fff; font-size: 11.5px; font-weight: 700; display: grid; place-items: center; }
+      .chat-item .unread.muted { background: var(--muted); }
+      .unread-divider { align-self: center; margin: 10px 0; padding: 4px 14px; border-radius: 8px; background: var(--panel); color: var(--muted); font-size: 12.5px; }
+      .msg [aria-label="Quoted message"] { margin: 2px 0 4px; padding: 4px 8px; border-left: 3px solid var(--accent); border-radius: 6px; background: color-mix(in srgb, var(--accent) 7%, transparent); font-size: 13px; }
+      .msg [aria-label="Quoted message"] .author { font-weight: 600; color: var(--accent); font-size: 12px; }
+      .msg [aria-label="Quoted message"] .quoted-mention { color: var(--muted); }
       #main { display: flex; flex-direction: column; min-width: 0; height: 100vh; }
       #main > header { display: flex; align-items: center; gap: 12px; padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--line); min-height: 62px; }
       #main > header small { color: var(--muted); display: block; font-size: 12.5px; }
@@ -32,7 +40,12 @@
       .msg .who { font-size: 12.5px; font-weight: 600; color: var(--accent); }
       .msg .time { font-size: 11px; color: var(--muted); text-align: right; margin-top: 2px; }
       .selectable-text { white-space: pre-wrap; word-break: break-word; }
-      #main > footer { display: flex; align-items: flex-end; gap: 10px; padding: 10px 16px; background: var(--panel); border-top: 1px solid var(--line); }
+      #main > footer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 10px 16px; background: var(--panel); border-top: 1px solid var(--line); }
+      .reply-preview { flex-basis: 100%; display: flex; align-items: center; gap: 8px; }
+      .reply-preview [role="button"] { flex: 1; min-width: 0; padding: 6px 10px; border-left: 4px solid var(--accent); border-radius: 8px; background: var(--bg); }
+      .reply-preview .author { font-size: 12.5px; font-weight: 600; color: var(--accent); }
+      .reply-preview .quoted-mention { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+      .reply-preview .cancel { border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; }
       .composer { flex: 1; min-height: 42px; max-height: 140px; overflow-y: auto; padding: 10px 14px; border-radius: 10px; background: var(--bg); outline: none; white-space: pre-wrap; }
       .composer:empty::before { content: attr(data-placeholder); color: var(--muted); }
       .send { width: 42px; height: 42px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; cursor: pointer; display: grid; place-items: center; }
@@ -43,7 +56,7 @@
     <div id="app">
       <aside id="side">
         <h2>Chats</h2>
-        <div id="chat-list"></div>
+        <div id="pane-side"><div id="chat-list" role="list" aria-label="Chat list"></div></div>
       </aside>
       <div id="main">
         <header>
@@ -84,7 +97,46 @@
             messages: [
               { me: false, from: 'Aman', t: '6:10 pm', text: 'flight book ho gayi sabki?' },
               { me: true, t: '6:12 pm', text: 'meri ho gayi ✅' },
+              { me: false, from: 'Priya', t: '6:15 pm', text: 'meri bhi ho gayi 🙌', quote: 0 },
               { me: false, from: 'Priya', t: '6:20 pm', text: 'who is bringing snacks for the train? 😋' },
+            ],
+          },
+          release: {
+            name: 'Release War Room 🚀',
+            jid: '120363049999999999@g.us',
+            color: '#ef4444',
+            sub: 'Rohit, Neha, Arjun, Kavya, You',
+            group: true,
+            unread: 12,
+            mention: true,
+            messages: [
+              { me: false, from: 'Rohit', t: '10:02 am', text: 'Morning team, payment bug is back on prod 😬' },
+              { me: true, t: '10:05 am', text: 'checking logs now' },
+              { me: false, from: 'Neha', t: '10:20 am', text: 'found it, retry logic was wrong. fixing' },
+              { me: false, from: 'Rohit', t: '10:21 am', text: 'ok so release moves to Friday', quote: 2 },
+              { me: false, from: 'Rohit', t: '11:40 am', text: 'QA starts Thursday' },
+              { me: false, from: 'Neha', t: '11:52 am', text: 'PR is up for the fix' },
+              { me: false, from: 'Arjun', t: '12:30 pm', text: 'lunch kaha chal rahe?' },
+              { me: false, from: 'Kavya', t: '12:31 pm', text: 'biryani 🍗' },
+              { me: false, from: 'Arjun', t: '12:31 pm', text: 'done' },
+              { me: false, from: 'Rohit', t: '1:15 pm', text: '@Mannu can you review the payment PR today?' },
+              { me: false, from: 'Kavya', t: '1:16 pm', text: '😂😂' },
+              { me: false, from: 'Neha', t: '1:20 pm', text: 'Mannu release notes ka draft bhej dena' },
+              { me: false, from: 'Arjun', t: '2:05 pm', text: 'meeting 4 baje?' },
+              { me: false, from: 'Rohit', t: '2:06 pm', text: 'yes 4 pm', quote: 12 },
+              { me: false, from: 'Kavya', t: '2:10 pm', text: 'ok' },
+              { me: false, from: 'Neha', t: '2:30 pm', text: 'pushed the fix 👍' },
+            ],
+          },
+          mom: {
+            name: 'Mummy',
+            jid: '919876500004@c.us',
+            color: '#ec4899',
+            sub: 'online',
+            unread: 2,
+            messages: [
+              { me: false, t: '1:00 pm', text: 'beta khana khaya?' },
+              { me: false, t: '1:02 pm', text: 'aur shaam ko kab tak aaoge?' },
             ],
           },
           meera: {
@@ -97,6 +149,16 @@
               { me: true, t: '4:58 pm', text: 'Sure, sending it tonight.' },
               { me: false, t: '5:01 pm', text: 'Also, can we move the call to 11 am?' },
             ],
+          },
+          memes: {
+            name: 'Memes 😂',
+            jid: '120363048888888888@g.us',
+            color: '#64748b',
+            sub: 'muted',
+            group: true,
+            muted: true,
+            unread: 30,
+            messages: [{ me: false, from: 'Golu', t: '3:00 pm', text: '[photo]' }],
           },
         };
 
@@ -124,10 +186,20 @@
           const sender = m.me ? 'Me' : m.from || chat.name;
           const pre = `[${m.t}, ${DATE}] ${sender}: `;
           const text = el('span', { class: 'selectable-text copyable-text', dir: 'ltr' }, el('span', { text: m.text }));
+          const q = typeof m.quote === 'number' ? chat.messages[m.quote] : null;
+          const quoted = q
+            ? el(
+                'div',
+                { role: 'button', 'aria-label': 'Quoted message' },
+                el('div', {}, el('span', { dir: 'auto', class: 'author', text: q.me ? 'You' : q.from || chat.name })),
+                el('div', {}, el('span', { dir: 'auto', class: 'quoted-mention', text: q.text })),
+              )
+            : null;
           const bubble = el(
             'div',
             { class: `msg ${m.me ? 'out' : 'in'}`, 'data-id': id },
             chat.group && !m.me ? el('div', { class: 'who', text: m.from }) : null,
+            quoted,
             el('div', { class: 'copyable-text', 'data-pre-plain-text': pre }, el('div', {}, text)),
             el('div', { class: 'time', text: m.t }),
           );
@@ -138,11 +210,23 @@
           list.replaceChildren(
             ...Object.entries(CHATS).map(([key, c]) => {
               const last = c.messages[c.messages.length - 1];
+              const unread = key === current ? 0 : c.unread || 0;
               const item = el(
                 'div',
-                { class: 'chat-item', 'data-chat': key, 'aria-selected': String(key === current) },
-                el('div', { class: 'avatar', style: `background:${c.color}`, text: c.name[0] }),
-                el('div', { class: 'meta' }, el('b', { text: c.name }), el('span', { text: last ? last.text : '' })),
+                { class: 'chat-item', role: 'listitem', 'data-chat': key, 'aria-selected': String(key === current) },
+                el(
+                  'div',
+                  { role: 'gridcell', tabindex: '0' },
+                  el('div', { class: 'avatar', style: `background:${c.color}`, text: c.name[0] }),
+                  el('div', { class: 'meta' }, el('span', { class: 'name', dir: 'auto', title: c.name, text: c.name }), el('span', { class: 'last', text: last ? last.text : '' })),
+                  el(
+                    'div',
+                    { class: 'badges' },
+                    c.muted ? el('span', { 'data-icon': 'muted', text: '🔇' }) : null,
+                    c.mention && unread ? el('span', { 'data-icon': 'mention', text: '@' }) : null,
+                    unread ? el('span', { class: `unread${c.muted ? ' muted' : ''}`, 'aria-label': `${unread} unread message${unread === 1 ? '' : 's'}`, text: String(unread) }) : null,
+                  ),
+                ),
               );
               item.addEventListener('click', () => openChat(key));
               return item;
@@ -159,10 +243,43 @@
           const av = document.getElementById('head-avatar');
           av.textContent = c.name[0];
           av.style.background = c.color;
-          scroller.replaceChildren(...c.messages.map((m) => rowFor(c, m)));
+          const rows = c.messages.map((m) => rowFor(c, m));
+          if (c.unread) rows.splice(Math.max(0, rows.length - c.unread), 0, el('div', { class: 'unread-divider' }, el('span', { 'aria-live': 'polite', text: `${c.unread} unread message${c.unread === 1 ? '' : 's'}` })));
+          c.unread = 0;
+          c.mention = false;
+          scroller.replaceChildren(...rows);
           scroller.scrollTop = scroller.scrollHeight;
           composer.replaceChildren();
+          cancelReply();
           renderList();
+        }
+
+        // WhatsApp's "Reply": a preview of the quoted message above the message box until it is
+        // sent or cancelled. Author and text sit in separate blocks, the text in .quoted-mention.
+        function reply(index) {
+          cancelReply();
+          const c = CHATS[current];
+          const m = c.messages[index];
+          const author = m.me ? 'You' : m.from || c.name;
+          const cancel = el('button', { class: 'cancel', type: 'button', 'aria-label': 'Cancel reply', text: '✕' });
+          cancel.addEventListener('click', cancelReply);
+          const preview = el(
+            'div',
+            { class: 'reply-preview' },
+            el(
+              'div',
+              { role: 'button', 'aria-label': 'Quoted message' },
+              el('div', {}, el('span', { dir: 'auto', class: 'author', text: author })),
+              el('div', {}, el('span', { dir: 'auto', class: 'quoted-mention', text: m.text })),
+            ),
+            cancel,
+          );
+          composer.parentElement.prepend(preview);
+          composer.focus();
+        }
+
+        function cancelReply() {
+          document.querySelector('.reply-preview')?.remove();
         }
 
         function now() {
@@ -181,6 +298,7 @@
           const text = composer.innerText.replace(/\n+$/, '').trim();
           if (!text) return;
           composer.replaceChildren();
+          cancelReply();
           // Like the real app, the sent bubble shows up a moment later.
           setTimeout(() => push({ me: true, t: now(), text }), 120);
         }
@@ -201,9 +319,26 @@
 
         window.__fixture = {
           openChat,
-          incoming(text, from) {
-            push({ me: false, from, t: now(), text });
+          reply,
+          cancelReply,
+          incoming(text, from, key) {
+            if (!key || key === current) {
+              push({ me: false, from, t: now(), text });
+              return;
+            }
+            const c = CHATS[key];
+            c.messages.push({ me: false, from, t: now(), text });
+            c.unread = (c.unread || 0) + 1;
+            if (text.includes('@')) c.mention = true;
+            // Like WhatsApp, the chat with the newest message moves to the top of the list.
+            const entry = CHATS[key];
+            delete CHATS[key];
+            const rest = { ...CHATS };
+            for (const k of Object.keys(CHATS)) delete CHATS[k];
+            Object.assign(CHATS, { [key]: entry }, rest);
+            renderList();
           },
+          chatName: () => CHATS[current].name,
           messages: () => CHATS[current].messages.map((m) => ({ me: m.me, text: m.text })),
           setDark(on) {
             document.documentElement.classList.toggle('dark', on);

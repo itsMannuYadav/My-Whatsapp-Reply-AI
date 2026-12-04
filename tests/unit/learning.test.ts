@@ -84,3 +84,14 @@ describe('examples', () => {
     expect(capped.corpus.some((e) => e.reply === 'gold')).toBe(true);
   });
 });
+
+describe('examplesFromMessages with Reply', () => {
+  it('learns a quoted reply against the message it answers', () => {
+    const msgs: ChatMessage[] = [
+      { id: '1', fromMe: false, sender: 'Vidhan', text: 'viva slot batao' },
+      { id: '2', fromMe: false, sender: 'Riya', text: 'canteen chal rahe?' },
+      { id: '3', fromMe: true, text: 'mera 2 baje wala', quote: { fromMe: false, sender: 'Vidhan', text: 'viva slot batao' } },
+    ];
+    expect(examplesFromMessages(msgs, 'g', 'chat')[0]?.context).toBe('viva slot batao');
+  });
+});

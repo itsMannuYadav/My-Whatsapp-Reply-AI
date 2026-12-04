@@ -122,3 +122,25 @@ export function parseStyleGuide(content: string): StyleGuideParts | null {
   if (!parts.summary && parts.traits.length === 0) return null;
   return parts;
 }
+
+export interface SummaryParts {
+  gist: string[];
+  forYou: string[];
+  todo: string[];
+}
+
+/** Parses a "Catch me up" answer; null when it has nothing usable. */
+export function parseSummary(content: string): SummaryParts | null {
+  const json = extractJson(content);
+  if (!json || typeof json !== 'object') return null;
+  const obj = json as Record<string, unknown>;
+  const list = (v: unknown, max: number): string[] =>
+    (Array.isArray(v) ? v : [])
+      .filter((x): x is string => typeof x === 'string')
+      .map((x) => x.replace(/\s+/g, ' ').trim())
+      .filter((x) => x.length > 0 && !/^(none|nothing|n\/a|-)\.?$/i.test(x))
+      .map((x) => (x.length > 220 ? `${x.slice(0, 219)}…` : x))
+      .slice(0, max);
+  const parts = { gist: list(obj.gist, 5), forYou: list(obj.forYou, 6), todo: list(obj.todo, 5) };
+  return parts.gist.length + parts.forYou.length + parts.todo.length > 0 ? parts : null;
+}

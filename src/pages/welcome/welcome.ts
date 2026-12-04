@@ -219,11 +219,20 @@ function consentStep(): HTMLElement {
 
 function styleStep(): HTMLElement {
   const notes = h('textarea', { class: 'textarea', value: self.notes, maxLength: 400, placeholder: 'Optional — e.g. I say “bhai” a lot, never use full stops, reply with voice notes when lazy 😅' });
+  const names = h('input', {
+    class: 'input',
+    type: 'text',
+    value: (self.names ?? []).join(', '),
+    maxLength: 160,
+    placeholder: 'e.g. Mannu, Manish, MY bhai',
+    attrs: { 'aria-label': 'Names people call you, separated by commas', autocomplete: 'off', spellcheck: 'false' },
+  });
   const next = primary('Continue', (btn) => {
     void (async () => {
       const done = busy(btn, 'Saving…');
       try {
         self.notes = notes.value;
+        self.names = names.value.split(',').map((n) => n.trim()).filter(Boolean);
         state = await send('style/update', { self });
         go('import');
       } catch (err) {
@@ -283,6 +292,28 @@ function styleStep(): HTMLElement {
         (v) => (self.length = v),
         'Length',
       ),
+    ),
+    h(
+      'div',
+      { class: 'q' },
+      h('span', { class: 'label', text: 'In Hindi, you say' }),
+      seg(
+        [
+          { value: 'auto', label: 'Work it out' },
+          { value: 'female', label: '“main aa rahi hu”' },
+          { value: 'male', label: '“main aa raha hu”' },
+          { value: 'neutral', label: 'Keep it neutral' },
+        ] as const,
+        self.gender,
+        (v) => (self.gender = v),
+        'Verb forms Reply AI uses for you in Hindi',
+      ),
+    ),
+    h(
+      'div',
+      { class: 'q' },
+      h('span', { class: 'label', text: 'What people call you (so groups know when it’s you)' }),
+      names,
     ),
     h(
       'div',

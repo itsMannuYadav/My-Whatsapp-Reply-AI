@@ -149,7 +149,7 @@ export default function Home() {
               ['smile', '13 tones', 'Auto, friendly, funny, caring, professional, sorry, firm… Set a default per chat, like formal for your boss.', 'amber'],
               ['pencil', 'Steer it', '“Say yes but after 7.” Type what the reply should say and all three are rewritten around it.', 'brand'],
               ['users', 'Knows who’s who', 'Tell it someone is your mom, your college gang or a client, and replies are pitched right.', 'mint'],
-              ['keyboard', 'Keyboard first', 'Alt+R for replies, Alt+1 to 3 to insert. Your hands never leave the keyboard.', 'amber'],
+              ['keyboard', 'Keyboard first', 'Alt+R for replies, Alt+1 to 3 to insert, Alt+N for the next chat waiting on you. Your hands never leave the keyboard.', 'amber'],
             ] as const
           ).map(([icon, title, text, tint], i) => (
             <Reveal key={title} delay={(i % 3) * 0.06}>

@@ -52,6 +52,14 @@ export const RECOMMENDED_MODELS: readonly ModelInfo[] = [
   },
 ];
 
+/**
+ * Where a request goes when the chosen model has used its free minute, best replies first.
+ * Measured with `npm run eval` on 32 Indian chat personas (December 2026): GPT-OSS 120B and Qwen
+ * keep regional languages and tone; GPT-OSS 20B drifts into Hindi for South Indian languages and
+ * misjudges sad news, so it is the last resort.
+ */
+export const OVERFLOW_ORDER: readonly string[] = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
+
 export const DEFAULT_MODEL = 'openai/gpt-oss-120b';
 export const DEFAULT_FALLBACK_MODEL = 'openai/gpt-oss-20b';
 
@@ -181,21 +189,43 @@ export const LIMITS = {
   /** Characters of a single example reply/context kept. */
   exampleChars: 400,
   /** Few-shot examples sent with one request. */
-  fewShot: 10,
-  /** Input token budget for one suggestion request (Groq free tier allows ~8K tokens/minute). */
-  promptTokens: 3200,
-  /** Own messages sampled for a style analysis. */
+  fewShot: 8,
+  /**
+   * Input budget for one suggestion request, in estimated tokens (estimateTokens errs high).
+   * Groq's free tier allows 8,000 tokens per minute per model, so a request this size leaves room
+   * for 4–5 suggestions a minute on each model.
+   */
+  promptTokens: 2200,
+  /** Part of the prompt budget for the user's past replies. */
+  exampleTokens: 520,
+  /** Output cap for a suggestion: three short replies take ~150 tokens, plus brief reasoning. */
+  replyMaxTokens: 700,
+  /** Own messages sampled for a style analysis, and their token budget. */
   analysisSamples: 160,
-  analysisTokens: 4800,
+  analysisTokens: 2600,
+  analysisMaxTokens: 1000,
   /** Cache lifetime for identical requests. */
   cacheMs: 10 * 60 * 1000,
   requestTimeoutMs: 25_000,
   /** Minimum corpus growth before an automatic style refresh. */
   refreshGrowth: 150,
   refreshIntervalMs: 24 * 60 * 60 * 1000,
+  /** No automatic style refresh within this long after a suggestion, so it never competes for quota. */
+  refreshQuietMs: 90_000,
   /** Maximum messages loaded by "Learn from this chat". */
   deepScanMessages: 800,
-  guideChars: 1800,
+  /** Messages read for a suggestion: the newest ones, plus older ones that matter (see pickContext). */
+  readMessages: 80,
+  /** Messages the user can pick for one reply ("Pick messages"). */
+  pickedMessages: 10,
+  /** "Catch me up": messages read, input budget, output cap, and how long the summary is used. */
+  summaryMessages: 200,
+  summaryTokens: 3400,
+  summaryMaxTokens: 900,
+  summaryTtlMs: 6 * 60 * 60 * 1000,
+  /** Part of a reply prompt for the chat's summary, when there is one. */
+  summaryInPromptTokens: 220,
+  guideChars: 1400,
 } as const;
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -206,7 +236,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultTone: 'auto',
   language: 'auto',
   replyLength: 'auto',
-  contextMessages: 16,
+  contextMessages: 12,
   autoSuggest: 'panel-open',
   learnFromChats: false,
   learnFromSent: false,
@@ -223,6 +253,8 @@ export const DEFAULT_SELF: SelfDescription = {
   language: 'auto',
   emoji: 'some',
   length: 'short',
+  gender: 'auto',
+  names: [],
   vibes: [],
   notes: '',
 };

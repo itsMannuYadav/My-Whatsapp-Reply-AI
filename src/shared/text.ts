@@ -76,18 +76,113 @@ export const SHORT_FORMS: ReadonlySet<string> = new Set(
     .filter(Boolean),
 );
 
-export type MessageLanguage = 'english' | 'hinglish' | 'hindiRoman' | 'devanagari';
+/** Common English words: tells English apart from other Indian languages typed in Latin script. */
+const ENGLISH_WORDS: ReadonlySet<string> = new Set(
+  `a an the and or but if so to of in on at by for with from up out is am are was were be been have has had do does
+  did i me my you your he him his she her it its we us our they them their this that these those what which who when
+  where why how all any some no not only can will would should could just now then there here also about into as
+  get got go going come coming see know think want need like love miss let make take give tell say said send sent
+  call done good great nice fine sure okay ok yes yeah yep no nope thanks thank please sorry hi hey hello bye night
+  morning today tomorrow yesterday time day week weekend later soon again still yet already very really too much
+  more most one two three first last next new old way back home work office meeting class school college exam
+  wait free busy reach reached leaving left right well bad happy birthday congrats congratulations dear sir madam
+  ma'am kindly regards update updated revert share report deck client team plan plans movie food lunch dinner
+  people everyone everybody something anything nothing don't can't won't i'm it's that's what's let's i'll you're
+  im dont cant wont ill youre thats whats lets u ur r pls plz lol omg bro dude guys`
+    .split(/\s+/)
+    .filter(Boolean),
+);
 
-/** Classifies one message by script and by the share of romanised-Hindi words. */
+export type MessageLanguage = 'english' | 'hinglish' | 'hindiRoman' | 'devanagari' | 'indic' | 'otherRoman';
+
+/** Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada and Malayalam scripts. */
+const OTHER_INDIC = /[ঀ-෿]/;
+
+/**
+ * Classifies one message by script and vocabulary: English, Hinglish / romanised Hindi, Hindi in
+ * Devanagari, another Indian script ('indic'), or another language typed in Latin script
+ * ('otherRoman', e.g. Tanglish, Banglish, Manglish) — which must not be mistaken for English.
+ */
 export function classifyLanguage(text: string): MessageLanguage | null {
   if (hasDevanagari(text)) return 'devanagari';
+  if (OTHER_INDIC.test(text)) return 'indic';
   const words = tokenize(text).filter((w) => /\p{L}/u.test(w));
   if (words.length === 0) return null;
   const hindi = words.filter((w) => HINDI_WORDS.has(w)).length;
   const share = hindi / words.length;
-  if (hindi === 0) return 'english';
+  if (hindi === 0) {
+    const english = words.filter((w) => ENGLISH_WORDS.has(w) || SHORT_FORMS.has(w)).length;
+    return words.length <= 2 || english / words.length >= 0.4 ? 'english' : 'otherRoman';
+  }
   if (share >= 0.65 && words.length >= 2) return 'hindiRoman';
   return 'hinglish';
+}
+
+const FEMALE_SELF: readonly [RegExp, number][] = [
+  [/\b(?:rahi|rhi|rhii)\s+(?:hu|hoon|hun|hoo|hu+n?)\b/giu, 2],
+  [/\b\p{L}{2,}(?:ti)\s+(?:hu|hoon|hun|hoo)\b/giu, 1.5],
+  [/\b\p{L}+(?:ungi|ungii|oongi|ugi)\b/giu, 2],
+  [/\b(?:mar|thak|so|bhool|bhul|pahunch|pohoch|nikal|ruk|baith|pagal ho)\s+(?:gayi|gyi|gai)\b/giu, 1],
+  [/\b(?:yete|jate|aale|gele|nighale|pochle)\b/giu, 0.5],
+  [/रही\s+(?:हूँ|हूं|हू)|ती\s+(?:हूँ|हूं)|ूँगी|ूंगी|[उऊ][ँं]?गी/gu, 2],
+];
+const MALE_SELF: readonly [RegExp, number][] = [
+  [/\b(?:raha|rha|rhaa)\s+(?:hu|hoon|hun|hoo|hu+n?)\b/giu, 2],
+  [/\b\p{L}{2,}(?:ta)\s+(?:hu|hoon|hun|hoo)\b/giu, 1.5],
+  [/\b\p{L}+(?:unga|ungaa|oonga|uga)\b/giu, 2],
+  [/\b(?:mar|thak|so|bhool|bhul|pahunch|pohoch|nikal|ruk|baith|pagal ho)\s+(?:gaya|gya|gaye)\b/giu, 1],
+  [/\b(?:yeto|jato|aalo|gelo|nighalo|pochlo)\b/giu, 0.5],
+  [/रहा\s+(?:हूँ|हूं|हू)|ता\s+(?:हूँ|हूं)|ूँगा|ूंगा|[उऊ][ँं]?गा/gu, 2],
+];
+
+/**
+ * Hindi, Urdu, Punjabi and Marathi verbs change with the speaker's gender ("main aa rahi hu" vs
+ * "main aa raha hu"). Guesses the user's gender from their own first-person verb forms so replies
+ * get it right; null when the messages don't say.
+ */
+export function detectSelfGender(texts: readonly string[]): 'female' | 'male' | null {
+  return weigh(texts, FEMALE_SELF, MALE_SELF);
+}
+
+const FEMALE_YOU: readonly [RegExp, number][] = [
+  [/\b(?:kaisi|rahi|rhi|gayi|gyi|sakti|wali)\s+(?:ho|hoo)\b/giu, 2],
+  [/\b(?:aao|karo|jao|milo|chalo|khao|batao|do|lo|ruko|bolo|dekho|suno|niklo|pahuncho|bhejo)gi\b/giu, 2],
+  [/\b(?:tu|tum)\b[^.?!\n]{0,25}?\b(?:rahi|rhi|gayi|gyi|kaisi|milegi|aayegi|aaegi|karegi|jayegi|jaegi|chalegi)\b/giu, 1.5],
+  [/\bkya\s+kar\s+(?:rahi|rhi)\b/giu, 1.5],
+  [/\bkab\s+(?:milegi|aayegi|aaegi|chalegi|niklegi|pahunchegi)\b/giu, 1],
+  [/(?:रही|गई|कैसी)\s+हो|ओगी/gu, 2],
+];
+const MALE_YOU: readonly [RegExp, number][] = [
+  [/\b(?:tu|tum)\b[^.?!\n]{0,25}?\b(?:raha|rha|gaya|gya|kaisa|milega|aayega|aaega|karega|jayega|jaega)\b/giu, 1.5],
+  [/\bkya\s+kar\s+(?:raha|rha)\b/giu, 1.5],
+  [/\bkab\s+(?:milega|aayega|aaega|niklega|pahunchega)\b/giu, 1],
+  [/\b(?:kaisa|raha|rha|gaya|gya)\s+(?:hai|h)\s+(?:bhai|bro|beta)\b/giu, 1],
+  [/क्या\s+कर\s+रहा|(?:तू|तुम)[^।?!\n]{0,25}?(?:रहा|गया|कैसा|मिलेगा|आएगा)/gu, 1.5],
+];
+
+function weigh(texts: readonly string[], female: readonly [RegExp, number][], male: readonly [RegExp, number][]): 'female' | 'male' | null {
+  let f = 0;
+  let m = 0;
+  for (const text of texts) {
+    for (const [re, w] of female) f += (text.match(re)?.length ?? 0) * w;
+    for (const [re, w] of male) m += (text.match(re)?.length ?? 0) * w;
+  }
+  if (f >= 1 && f >= m * 2) return 'female';
+  if (m >= 1 && m >= f * 2) return 'male';
+  return null;
+}
+
+/**
+ * The same idea from the other side: in a one-to-one chat, how the other person addresses Me
+ * ("kaisi ho", "kya kar rahi", "kab aaogi") also tells Me's gender. Null when unclear.
+ */
+export function detectAddressedGender(texts: readonly string[]): 'female' | 'male' | null {
+  return weigh(texts, FEMALE_YOU, MALE_YOU);
+}
+
+/** True when a message is only emoji (a reaction), ignoring spaces. */
+export function isEmojiOnly(text: string): boolean {
+  return hasEmoji(text) && stripEmojis(text).replace(/[\s️‍]/g, '') === '';
 }
 
 const VARIANTS: Record<string, string> = {
@@ -183,9 +278,29 @@ export function truncate(text: string, max: number): string {
   return `${text.slice(0, Math.max(0, max - 1)).trimEnd()}…`;
 }
 
-/** Rough token estimate for budgeting prompts (~3.5 characters per token for chat text). */
+/**
+ * Token estimate for budgeting prompts, by script. Measured against Groq's GPT-OSS and Qwen
+ * tokenizers (December 2026) and rounded towards the more expensive one:
+ *   English ~4.1 chars/token, Hinglish ~2.8, Devanagari ~2.2, Bengali/Tamil ~2,
+ *   Telugu ~1.6, Gurmukhi ~1.2, and an emoji costs 2–3 tokens.
+ * A flat "3.5 characters per token" undercounted Indian scripts up to 3x, so prompts for Hindi,
+ * Punjabi or Telugu chats blew past the free per-minute limit.
+ */
 export function estimateTokens(text: string): number {
-  return Math.ceil(text.length / 3.5);
+  let tokens = 0;
+  for (const ch of text) {
+    const cp = ch.codePointAt(0) ?? 0;
+    if (cp < 0x80) tokens += 1 / 3; // ASCII: English and romanised Indian languages
+    else if (cp >= 0x0900 && cp <= 0x09ff) tokens += 1 / 1.8; // Devanagari, Bengali
+    else if (cp >= 0x0a00 && cp <= 0x0a7f) tokens += 1; // Gurmukhi
+    else if (cp >= 0x0a80 && cp <= 0x0b7f) tokens += 1 / 1.3; // Gujarati, Odia
+    else if (cp >= 0x0b80 && cp <= 0x0bff) tokens += 1 / 1.8; // Tamil
+    else if (cp >= 0x0c00 && cp <= 0x0dff) tokens += 1 / 1.4; // Telugu, Kannada, Malayalam
+    else if (cp === 0xfe0f || cp === 0x200d || (cp >= 0x1f3fb && cp <= 0x1f3ff)) tokens += 1; // emoji modifiers, ZWJ
+    else if (cp >= 0x1f000 || (cp >= 0x2600 && cp <= 0x27bf)) tokens += 2.6; // emoji and pictographs
+    else tokens += 1; // other non-ASCII (accents, punctuation, other scripts)
+  }
+  return Math.ceil(tokens);
 }
 
 /** Collapses whitespace and invisible marks so two renderings of the same text compare equal. */

@@ -29,8 +29,8 @@ export interface Harness {
   worker: Worker;
   extensionId: string;
   calls: GroqCall[];
-  /** Next chat completion answers with this HTTP status and body instead of the canned reply. */
-  failNext: (status: number, body: unknown, headers?: Record<string, string>) => void;
+  /** The next `times` chat completions answer with this HTTP status and body instead of the canned reply. */
+  failNext: (status: number, body: unknown, headers?: Record<string, string>, times?: number) => void;
 }
 
 const RATE_HEADERS = {
@@ -54,6 +54,26 @@ const MODELS = {
 
 /** Canned replies keyed on what the conversation is about. */
 function repliesFor(conversation: string): { understanding: string; replies: { label: string; text: string }[] } {
+  if (/Picked messages \(oldest first\):/i.test(conversation)) {
+    return {
+      understanding: 'Rohit wants a PR review and Neha the release notes',
+      replies: [
+        { label: 'Both today', text: 'PR shaam tak review kar dunga, notes ka draft bhi aaj bhej dunga 👍' },
+        { label: 'One by one', text: 'PR abhi dekhta hu, notes kal subah tak pakka' },
+        { label: 'Need time', text: 'thoda busy hu, PR kal tak aur notes weekend se pehle?' },
+      ],
+    };
+  }
+  if (/Replying to Aman: "flight book/i.test(conversation)) {
+    return {
+      understanding: 'Aman is asking whether everyone has booked their flight',
+      replies: [
+        { label: 'Confirm', text: 'haan bhai meri ho gayi ✅' },
+        { label: 'Ask others', text: 'meri done, baaki sab ki bhi confirm karo' },
+        { label: 'Later', text: 'aaj raat tak kar dunga pakka' },
+      ],
+    };
+  }
   if (/snacks/i.test(conversation)) {
     return {
       understanding: 'Priya is asking who will bring snacks for the train',
@@ -84,6 +104,12 @@ function repliesFor(conversation: string): { understanding: string; replies: { l
   };
 }
 
+const SUMMARY = {
+  gist: ['Release moved to Friday after the payment bug', 'Neha is fixing the bug; QA starts Thursday'],
+  forYou: ['Rohit: can you review the payment PR today?', 'Neha: send the release notes draft'],
+  todo: ['Release on Friday 6 pm', 'QA sign-off by Thursday'],
+};
+
 const STYLE_GUIDE = {
   summary: 'Casual, warm Hinglish texter who keeps it short and playful.',
   traits: ['Mostly lowercase, rarely uses full stops', 'Mixes Hindi and English in the same sentence', 'Uses 🔥 and 😂 for energy'],
@@ -104,7 +130,7 @@ export async function launch(): Promise<Harness> {
   });
 
   const calls: GroqCall[] = [];
-  let failure: { status: number; body: unknown; headers: Record<string, string> } | null = null;
+  let failure: { status: number; body: unknown; headers: Record<string, string>; times: number } | null = null;
 
   await context.route('https://web.whatsapp.com/**', (route) =>
     route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: FIXTURE }),
@@ -119,16 +145,18 @@ export async function launch(): Promise<Harness> {
       await route.fulfill({ status: 200, json: MODELS, headers: RATE_HEADERS });
       return;
     }
-    if (failure) {
+    if (failure && !path.endsWith('/models')) {
       const f = failure;
-      failure = null;
+      if (--failure.times <= 0) failure = null;
       await route.fulfill({ status: f.status, json: f.body, headers: f.headers });
       return;
     }
     const schema = body?.response_format?.json_schema?.name ?? '';
     const userText = (body?.messages ?? []).map((m) => m.content).join('\n');
     const isStyle = schema === 'style_guide' || /texting style|style guide/i.test(body?.messages?.[0]?.content ?? '');
-    const content = JSON.stringify(isStyle ? STYLE_GUIDE : repliesFor(userText.split('Conversation').pop() ?? userText));
+    const content = JSON.stringify(
+      schema === 'chat_summary' ? SUMMARY : isStyle ? STYLE_GUIDE : repliesFor(userText.split('Conversation').pop() ?? userText),
+    );
     await new Promise((r) => setTimeout(r, 350)); // let loading states render
     await route.fulfill({
       status: 200,
@@ -152,8 +180,8 @@ export async function launch(): Promise<Harness> {
     worker,
     extensionId,
     calls,
-    failNext: (status, body, headers = {}) => {
-      failure = { status, body, headers };
+    failNext: (status, body, headers = {}, times = 1) => {
+      failure = { status, body, headers, times };
     },
   };
 }
