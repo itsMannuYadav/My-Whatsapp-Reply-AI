@@ -119,6 +119,16 @@ test.describe.serial('My WhatsApp Reply AI', () => {
       .poll(async () => (await storage<Stored>(h)).corpus?.find((e) => e.reply.endsWith('taraf se bro'))?.source)
       .toBe('edited');
     expect((await storage<Stored>(h)).editPrefs?.edits).toBe(1);
+
+    // Esc closes the panel and leaves the chat open; only the next Esc is WhatsApp's (it closes the chat).
+    await fab.click();
+    await expect(root.locator('.panel')).toBeVisible();
+    await composer.click();
+    await page.keyboard.press('Escape');
+    await expect(root.locator('.panel')).toBeHidden();
+    await expect(page.locator('#main')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#main')).toBeHidden();
     await page.close();
   });
 

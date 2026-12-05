@@ -88,6 +88,15 @@ export function getFooter(main: HTMLElement | null = getMain()): HTMLElement | n
   return main?.querySelector<HTMLElement>(SELECTORS.footer) ?? null;
 }
 
+/** A WhatsApp menu, dialog or suggestion list is open: Esc is for closing that. */
+export function popupOpen(): boolean {
+  for (const el of document.querySelectorAll('[role="menu"], [role="dialog"], [role="listbox"], [role="application"]')) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) return true;
+  }
+  return false;
+}
+
 /** The click landed on WhatsApp's Send button (labelled "Send" only in English; its icon is ic-send-…). */
 export function isSendButton(target: Element): boolean {
   if (target.closest(SELECTORS.sendButton)) return true;

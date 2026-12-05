@@ -344,6 +344,7 @@ describe('buildSummaryPrompt', () => {
     expect(forReader('Them asks if Me wants to come; Me said yes', one)).toBe('Rahul asks if you want to come; you said yes');
     expect(forReader('Them wants Me\'s notes. Me has to reply', one)).toBe('Rahul wants your notes. You have to reply');
     expect(forReader('Google Meet me recordings milti hain', one)).toBe('Google Meet me recordings milti hain');
+    expect(forReader('Me responding to the tech chat', one)).toBe('You\'re responding to the tech chat');
     expect(forReader('Them asks about the trip', { chatName: 'Trip', isGroup: true })).toBe('Them asks about the trip');
     const parts = summaryForReader({ gist: ['Me sent a photo'], forYou: ['Them: Me kal aa raha?'], todo: ['Them pays Me ₹500'] }, one);
     expect(parts).toEqual({ gist: ['You sent a photo'], forYou: ['Rahul: Me kal aa raha?'], todo: ['Rahul pays you ₹500'] });

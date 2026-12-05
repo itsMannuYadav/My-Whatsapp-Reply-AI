@@ -716,6 +716,14 @@ function start(): void {
         finishPicking();
         return;
       }
+      if (e.key === 'Escape' && panel.isOpen() && !(e.target instanceof Element && e.target.closest('mwra-root')) && !wa.popupOpen()) {
+        // Esc closes the panel first; the next Esc is WhatsApp's again (it closes the chat).
+        // Inside the panel, the panel handles Esc itself (menus, the sheet).
+        e.preventDefault();
+        e.stopPropagation();
+        panel.setOpen(false);
+        return;
+      }
       const composer = wa.getComposer();
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && composer && e.target instanceof Node && composer.contains(e.target)) {
         captureOutgoing();

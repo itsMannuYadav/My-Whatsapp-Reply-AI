@@ -179,6 +179,7 @@ export function forReader(text: string, chat: Pick<ChatSnapshot, 'chatName' | 'i
     .replace(/\bMe's\b/g, 'your')
     .replace(/\bMe (is|was|has|does)\b/g, (_m, v: string) => `you ${YOU_VERB[v] ?? v}`)
     .replace(/\bMe (want|need|ask|say|think|know|owe|plan|promise|agree|like|seem)s\b/g, 'you $1')
+    .replace(/\bMe ([a-z]+ing)\b/g, "you're $1")
     .replace(/\bMe\b/g, 'you');
   if (name) t = t.replace(/\bThem's\b/g, `${name}'s`).replace(/\bThem\b/g, name);
   return t.replace(/(^|[.!?]\s+)you\b/g, (_m, p: string) => `${p}You`);

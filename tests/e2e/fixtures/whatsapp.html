@@ -303,8 +303,14 @@
           );
         }
 
+        // Like WhatsApp, Esc closes the open chat.
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && !e.defaultPrevented) document.getElementById('main').style.display = 'none';
+        });
+
         function openChat(key) {
           current = key;
+          document.getElementById('main').style.display = '';
           const c = CHATS[key];
           document.getElementById('head-title').textContent = c.name;
           document.getElementById('head-title').setAttribute('title', c.name);
