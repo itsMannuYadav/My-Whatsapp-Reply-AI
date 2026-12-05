@@ -10,7 +10,7 @@ const SIZES = {
 
 /**
  * Primary call to action. Links to the Chrome Web Store once SITE.chromeStoreUrl is set;
- * until then it points at the setup guide (which explains loading the extension).
+ * until then it points at the setup guide's download and install step.
  */
 export function GetButton({ size = 'md', className = '' }: { size?: keyof typeof SIZES; className?: string }) {
   const live = SITE.chromeStoreUrl !== '';
@@ -25,7 +25,7 @@ export function GetButton({ size = 'md', className = '' }: { size?: keyof typeof
     );
   }
   return (
-    <Link href="/setup/" className={cls}>
+    <Link href="/setup/#install" className={cls}>
       {label}
       <Icon name="arrowRight" size={size === 'sm' ? 15 : 18} stroke={2.4} />
     </Link>

@@ -239,10 +239,10 @@ export function Demo() {
                             : 'border-line bg-surface'
                         }`}
                       >
-                        <span className="inline-block rounded-md bg-brand-soft px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-brand-ink uppercase">{r.label}</span>
+                        <span className="inline-block rounded-md bg-brand-soft px-1.5 py-0.5 text-[11px] font-bold tracking-wide text-brand-ink uppercase">{r.label}</span>
                         <div className="mt-1.5 text-[13px] leading-snug">{r.text}</div>
                         <div className="mt-2 flex items-center justify-between">
-                          <kbd className="!text-[10px]">Alt {i + 1}</kbd>
+                          <kbd className="!text-[11px]">Alt {i + 1}</kbd>
                           {phase === 'inserted' && i === s.pick && (
                             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-mint">
                               <Icon name="check" size={12} stroke={2.6} /> Inserted

@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
+import { CopyCode } from '@/components/Copy';
 import { GetButton } from '@/components/Get';
 import { Icon, type IconName } from '@/components/Icon';
 import { Reveal } from '@/components/motion';
+import { OnComputer } from '@/components/OnComputer';
 import { Callout, PageHeader, Shot } from '@/components/ui';
 import { SITE } from '@/lib/site';
 
@@ -118,18 +120,36 @@ export default function Setup() {
               </>
             ) : (
               <>
-                <p>The Chrome Web Store listing is on its way. Until it’s live, you can load the extension yourself in under a minute:</p>
+                <OnComputer />
+                <p>The Chrome Web Store listing is on its way. Until it’s live, download Reply AI and add it to Chrome yourself. It takes about a minute:</p>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <a
+                    href={SITE.download.href}
+                    download
+                    className="grad inline-flex items-center justify-center gap-2 rounded-full px-6 py-3.5 text-base font-semibold text-white shadow-[0_12px_30px_-12px_rgb(99_102_241/70%)] transition hover:brightness-110 active:scale-[0.98]"
+                  >
+                    <Icon name="download" size={18} stroke={2.4} /> Download Reply AI
+                  </a>
+                  <span className="text-sm text-faint">
+                    Version {SITE.version} · .zip · {SITE.download.size}
+                  </span>
+                </div>
                 <Steps
                   items={[
-                    <>Get the extension folder (the unzipped release, or <code className="font-mono text-sm">dist/</code> after building from source).</>,
                     <>
-                      Open <code className="font-mono text-sm">chrome://extensions</code> and switch on <strong>Developer mode</strong> (top right).
+                      <strong>Unzip it.</strong> On Windows, right-click the file → <strong>Extract All</strong>. On a Mac, double-click it.
                     </>,
                     <>
-                      Click <strong>Load unpacked</strong> and pick that folder.
+                      Open <CopyCode text="chrome://extensions" /> in a new tab (in Edge: <CopyCode text="edge://extensions" />) and switch on <strong>Developer mode</strong>.
+                    </>,
+                    <>
+                      Click <strong>Load unpacked</strong> and choose the unzipped folder (the one with <code className="font-mono text-sm">manifest.json</code> inside).
                     </>,
                   ]}
                 />
+                <p className="text-[15px]">
+                  Developer mode is only needed because you’re adding it by hand; once the store version is out, it’s one click. Building from source? Load the <code className="font-mono text-sm">dist/</code> folder instead.
+                </p>
               </>
             )}
             <p>A welcome tab opens right after installing. Keep it open for the next steps.</p>
@@ -229,12 +249,12 @@ export default function Setup() {
             <h2 className="text-2xl font-bold tracking-tight md:text-3xl">Troubleshooting</h2>
             <div className="mt-6 space-y-3">
               {TROUBLE.map((t) => (
-                <details key={t.q} className="rounded-2xl border border-line bg-surface px-5 py-4">
-                  <summary className="flex items-center justify-between gap-4 font-semibold">
+                <details key={t.q} className="rounded-2xl border border-line bg-surface">
+                  <summary className="flex items-center justify-between gap-4 px-5 py-4 font-semibold">
                     {t.q}
                     <Icon name="chevronDown" size={18} className="chev shrink-0 text-muted transition-transform" />
                   </summary>
-                  <p className="mt-3 leading-relaxed text-muted">{t.a}</p>
+                  <p className="-mt-1 px-5 pb-4 leading-relaxed text-muted">{t.a}</p>
                 </details>
               ))}
             </div>

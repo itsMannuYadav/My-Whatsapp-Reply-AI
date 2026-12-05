@@ -129,6 +129,8 @@ export default function Features() {
               ['shield', 'Masks personal details', 'Phone numbers, e-mails, UPI ids, links, card numbers and OTPs are replaced before anything reaches Groq.', 'mint'],
               ['cpu', 'Pick your model', 'GPT-OSS 120B by default, 20B as automatic backup, or any chat model your Groq key can use.', 'brand'],
               ['download', 'Your data, portable', 'Export a backup, restore it on another computer, or delete everything in one click.', 'amber'],
+              ['globe', 'Indian languages', 'Hindi, Marathi, Bengali, Tamil, Telugu, Gujarati, Punjabi and more, in their own script or in English letters. Hindi verbs about you match you: “aa rahi hu” or “aa raha hu”.', 'brand'],
+              ['zap', 'Made for the free plan', 'A request is about 1,000–1,600 tokens. When one free model is busy, the next takes over, so you rarely wait.', 'mint'],
             ] as const
           ).map(([icon, title, text, tint], i) => (
             <Reveal key={title} delay={(i % 3) * 0.06}>

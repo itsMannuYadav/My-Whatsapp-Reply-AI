@@ -3,6 +3,7 @@ import { Demo } from '@/components/Demo';
 import { GetButton, GhostButton } from '@/components/Get';
 import { Icon, type IconName } from '@/components/Icon';
 import { Reveal } from '@/components/motion';
+import { OnComputer } from '@/components/OnComputer';
 import { Eyebrow, FeatureCard, SectionHead, Shot } from '@/components/ui';
 import { FAQS } from '@/data/content';
 import { FinalCta } from '@/components/FinalCta';
@@ -65,6 +66,7 @@ export default function Home() {
                   </li>
                 ))}
               </ul>
+              <OnComputer className="mt-6" />
             </Reveal>
           </div>
           <Reveal delay={0.15}>
@@ -263,13 +265,13 @@ export default function Home() {
           <SectionHead eyebrow="Questions" icon="info" title="Good to know" />
           <div className="mt-10 space-y-3">
             {FAQS.filter((f) => ['Is it really free?', 'Where are my chats stored?', 'Will WhatsApp ban me for using it?', 'Does it understand Hindi and Hinglish?'].includes(f.q)).map((f) => (
-              <details key={f.q} className="group rounded-2xl border border-line bg-bg px-5 py-4">
-                <summary className="flex items-center justify-between gap-4 font-semibold">
+              <details key={f.q} className="group rounded-2xl border border-line bg-bg pb-1 [&:not([open])]:pb-0">
+                <summary className="flex items-center justify-between gap-4 px-5 py-4 font-semibold">
                   {f.q}
                   <Icon name="chevronDown" size={18} className="chev shrink-0 text-muted transition-transform" />
                 </summary>
-                {f.a.map((p) => (
-                  <p key={p} className="mt-3 leading-relaxed text-muted">
+                {f.a.map((p, i) => (
+                  <p key={p} className={`px-5 pb-3 leading-relaxed text-muted ${i === 0 ? '-mt-1' : ''}`}>
                     {p}
                   </p>
                 ))}

@@ -111,6 +111,10 @@ const zip = zipSync(entries, { mtime: MTIME });
 mkdirSync(RELEASE, { recursive: true });
 const out = join(RELEASE, `my-whatsapp-reply-ai-v${pkg.version}.zip`);
 writeFileSync(out, zip);
+// The website offers the same zip for loading the extension by hand until the store listing is live.
+const download = join(ROOT, 'website', 'public', 'download');
+mkdirSync(download, { recursive: true });
+writeFileSync(join(download, 'my-whatsapp-reply-ai.zip'), zip);
 const sha = createHash('sha256').update(zip).digest('hex');
 const unpacked = all.reduce((n, f) => n + statSync(f).size, 0);
 console.log(`[package] ${all.length} files, ${(unpacked / 1024).toFixed(1)} KB unpacked → ${relative(ROOT, out)} (${(zip.length / 1024).toFixed(1)} KB)`);

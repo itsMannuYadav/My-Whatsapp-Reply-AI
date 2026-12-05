@@ -15,6 +15,8 @@ export const SITE = {
   supportUrl: '',
   groqKeysUrl: 'https://console.groq.com/keys',
   version: '1.1.0',
+  /** The extension as a zip, for loading it yourself until the store listing is live (npm run package copies it here). */
+  download: { href: '/download/my-whatsapp-reply-ai.zip', size: '150 KB' },
 } as const;
 
 export const NAV = [

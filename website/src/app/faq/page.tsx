@@ -30,13 +30,13 @@ export default function FaqPage() {
               <h2 className="text-xl font-bold tracking-tight">{g}</h2>
               <div className="mt-4 space-y-3">
                 {FAQS.filter((f) => f.group === g).map((f) => (
-                  <details key={f.q} id={slug(f.q)} className="scroll-mt-28 rounded-2xl border border-line bg-surface px-5 py-4 shadow-[var(--shadow-soft)]">
-                    <summary className="flex items-center justify-between gap-4 font-semibold">
+                  <details key={f.q} id={slug(f.q)} className="scroll-mt-28 rounded-2xl border border-line bg-surface pb-1 shadow-[var(--shadow-soft)] [&:not([open])]:pb-0">
+                    <summary className="flex items-center justify-between gap-4 px-5 py-4 font-semibold">
                       {f.q}
                       <Icon name="chevronDown" size={18} className="chev shrink-0 text-muted transition-transform" />
                     </summary>
-                    {f.a.map((p) => (
-                      <p key={p} className="mt-3 leading-relaxed text-muted">
+                    {f.a.map((p, i) => (
+                      <p key={p} className={`px-5 pb-3 leading-relaxed text-muted ${i === 0 ? '-mt-1' : ''}`}>
                         {p}
                       </p>
                     ))}

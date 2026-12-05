@@ -44,10 +44,10 @@ export function Footer() {
         {COLUMNS.map((c) => (
           <div key={c.title}>
             <h2 className="text-sm font-semibold">{c.title}</h2>
-            <ul className="mt-4 space-y-2.5 text-sm">
+            <ul className="mt-3 space-y-1 text-sm md:mt-4 md:space-y-1.5">
               {c.links.map((l) => (
                 <li key={l.href}>
-                  <Link href={l.href} className="text-muted transition-colors hover:text-ink">
+                  <Link href={l.href} className="inline-block py-1.5 text-muted transition-colors hover:text-ink md:py-0.5">
                     {l.label}
                   </Link>
                 </li>

@@ -1,6 +1,8 @@
 import { Icon, type IconName } from './Icon';
 import { Reveal } from './motion';
 
+export { Shot } from './Shot';
+
 export function Eyebrow({ icon, children }: { icon?: IconName; children: React.ReactNode }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/20 bg-brand-soft px-3 py-1 text-xs font-semibold tracking-wide text-brand-ink uppercase">
@@ -47,23 +49,6 @@ export function FeatureCard({ icon, title, children, tint = 'brand' }: { icon: I
       <h3 className="mt-5 text-lg font-semibold tracking-tight">{title}</h3>
       <div className="mt-2 leading-relaxed text-muted">{children}</div>
     </div>
-  );
-}
-
-/** A real screenshot of the extension in a simple browser frame. */
-export function Shot({ src, alt, caption, className = '' }: { src: string; alt: string; caption?: string; className?: string }) {
-  return (
-    <figure className={className}>
-      <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--shadow-lift)]">
-        <div className="flex items-center gap-1.5 border-b border-line bg-surface-2 px-3.5 py-2.5" aria-hidden="true">
-          <span className="size-2.5 rounded-full bg-[#ff5f57]" />
-          <span className="size-2.5 rounded-full bg-[#febc2e]" />
-          <span className="size-2.5 rounded-full bg-[#28c840]" />
-        </div>
-        <img src={src} alt={alt} loading="lazy" decoding="async" className="block h-auto w-full" />
-      </div>
-      {caption && <figcaption className="mt-3 text-center text-sm text-muted">{caption}</figcaption>}
-    </figure>
   );
 }
 
