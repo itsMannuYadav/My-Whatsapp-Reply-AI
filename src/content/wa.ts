@@ -49,7 +49,7 @@ export function isOutgoing(row: HTMLElement): boolean {
   const meta = row.querySelector('[data-testid="msg-meta"]');
   if (meta && hasIcon(meta, /read|deliver|sent|check|clock|pending|msg-time/i)) return true;
   // Layout: Me's bubbles sit on the right (on the left in right-to-left layouts).
-  const bubble = row.querySelector<HTMLElement>('[data-testid="msg-container"]') ?? row;
+  const bubble = row.querySelector<HTMLElement>(SELECTORS.bubble) ?? row;
   const area = (row.closest<HTMLElement>('[role="row"]') ?? row.parentElement ?? row).getBoundingClientRect();
   const b = bubble.getBoundingClientRect();
   if (b.width === 0 || area.width === 0) return false;
@@ -74,6 +74,8 @@ export const SELECTORS = {
   footer: 'footer',
   composer: ['div[contenteditable="true"][role="textbox"]', 'div[contenteditable="true"][data-tab]', 'div[contenteditable="true"]'],
   row: '[data-id]',
+  /** The message bubble (a row spans the chat's whole width, the bubble only its own). */
+  bubble: '[data-testid="msg-container"]',
   copyable: '.copyable-text[data-pre-plain-text]',
   text: 'span.selectable-text, [data-testid="selectable-text"]',
   quoted: '[aria-label*="uoted" i], .quoted-mention, [data-testid="quoted-message"]',

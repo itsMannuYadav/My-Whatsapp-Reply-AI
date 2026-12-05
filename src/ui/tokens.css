@@ -8,7 +8,7 @@
   --surface-3: #ebe9f6;
   --text: #16151f;
   --muted: #64637a;
-  --faint: #9998ad;
+  --faint: #6c6b83; /* 4.5:1 on --bg, WCAG AA for text */
   --border: #e7e5f1;
   --border-strong: #d6d3e6;
   --brand: #6d5ef6;
@@ -42,7 +42,7 @@
   --surface-3: #262535;
   --text: #f2f1f8;
   --muted: #a5a3b8;
-  --faint: #6f6d84;
+  --faint: #8e8ca3;
   --border: #272636;
   --border-strong: #353447;
   --brand: #8b7bff;

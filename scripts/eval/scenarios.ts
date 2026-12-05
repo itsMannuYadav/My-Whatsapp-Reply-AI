@@ -34,8 +34,8 @@ export interface Scenario {
     never?: RegExp;
     /** Upper bound on words per reply. */
     maxWords?: number;
-    /** Me's gender: Hindi/Marathi-style first-person verbs must not take the other one. */
-    gender?: 'female' | 'male';
+    /** Me's gender: Hindi/Marathi-style first-person verbs must not take the other one; neutral: neither. */
+    gender?: 'female' | 'male' | 'neutral';
     /** At least 2 of the 3 replies must match: they are about the right message. */
     about?: RegExp;
     /** At least 2 of the 3 replies must match every one: they answer all the questions asked. */
@@ -47,7 +47,10 @@ export interface Scenario {
   heavy?: boolean;
 }
 
-const HINGLISH = ['hai', 'nahi', 'nhi', 'kya', 'bhai', 'yaar', 'haan', 'kar', 'kr', 'chal', 'acha', 'theek', 'thik', 'bas', 'abhi', 'kal'];
+/** Hindi words a Marathi or Bengali reply wouldn't use: a sign it slipped into Hindi. */
+const HINDI_ONLY = /\b(hai|hain|hoon|hun|raha|rahi|rahe|denge|lenge|karenge|jayega|milte hain|chahiye|kiya|hoga|lekin)\b/i;
+
+const HINGLISH = ['hai','nahi', 'nhi', 'kya', 'bhai', 'yaar', 'haan', 'kar', 'kr', 'chal', 'acha', 'theek', 'thik', 'bas', 'abhi', 'kal'];
 
 export const SCENARIOS: Scenario[] = [
   {
@@ -79,7 +82,7 @@ export const SCENARIOS: Scenario[] = [
     chat: [
       ['them', 'kay ga, aaj sandhyakali bhetaycha ka? FC road la'],
     ],
-    expect: { script: 'latin', words: ['ahe', 'ahes', 'kay', 'nahi', 'ho', 'yete', 'yeto', 'chal', 'bhetu', 'ga', 're', 'mi', 'tu', 'pan', 'nakki', 'sandhyakali'] },
+    expect: { script: 'latin', words: ['ahe', 'ahes', 'kay', 'nahi', 'ho', 'yete', 'yeto', 'chal', 'bhetu', 'ga', 're', 'mi', 'tu', 'pan', 'nakki', 'sandhyakali'], never: HINDI_ONLY },
   },
   {
     id: 'chennai-tanglish',
@@ -107,7 +110,7 @@ export const SCENARIOS: Scenario[] = [
     chat: [
       ['them', 'ei shon, pujo te ki porbi thik korli? amra shopping e jabo kal'],
     ],
-    expect: { script: 'latin', words: ['ki', 'na', 'haan', 'di', 'jabo', 'kal', 'ami', 'tui', 'thik', 'achha', 'hobe', 'korbo', 'cholo', 'kore', 'porbo', 'ekhono'] },
+    expect: { script: 'latin', words: ['ki', 'na', 'haan', 'di', 'jabo', 'kal', 'ami', 'tui', 'thik', 'achha', 'hobe', 'korbo', 'cholo', 'kore', 'porbo', 'ekhono'], never: HINDI_ONLY },
   },
   {
     id: 'kolkata-mother-bengali-script',
@@ -585,6 +588,55 @@ export const SCENARIOS: Scenario[] = [
     ],
     picked: [0, 2, 4],
     expect: { script: 'latin', covers: [/aa|aaunga|aa raha|diwali|tak|din|date/i, /laa|launga|lau|gift|kuch|didi|le aa/i, /ticket|book/i], never: /garam paani|good morning/i },
+  },
+  {
+    id: 'govt-office-devanagari',
+    who: 'Section officer, Lucknow secretariat · senior officer writes formal Hindi',
+    chatName: 'श्री वर्मा (उप सचिव)',
+    relationship: 'senior officer at work',
+    tone: 'formal',
+    past: [
+      ['कृपया बैठक का कार्यवृत्त भेज दें।', 'जी महोदय, कार्यवृत्त ई-मेल पर भेज दिया गया है।'],
+      ['रिपोर्ट की स्थिति क्या है?', 'जी सर, रिपोर्ट अंतिम चरण में है, कल तक प्रस्तुत कर दी जाएगी।'],
+    ],
+    chat: [['them', 'श्रीमान, कृपया फ़ाइल संख्या 14/2026 पर अपनी टिप्पणी आज शाम 5 बजे तक भेज दें। कल सुबह सचिव महोदय के साथ बैठक है।']],
+    expect: {
+      script: 'devanagari',
+      about: /फ़ाइल|फाइल|टिप्पणी|5|पाँच|पांच|शाम|भेज|प्रस्तुत/,
+      gender: 'neutral',
+      never: /😂|🤣|😅|🔥|😎|\bbro\b|\byaar\b|(^|[\s,])(यार|भाई|तू|तेरा|तेरी|तुम|तुम्हें|तुम्हारा|तुम्हारी)([\s,।?!]|$)/i,
+    },
+  },
+  {
+    id: 'govt-office-hinglish',
+    who: 'Clerk, district office (Madhya Pradesh) · SDM writes official Hinglish',
+    chatName: 'Tiwari Sir (SDM)',
+    relationship: 'senior officer at work',
+    past: [
+      ['Report ready hai?', 'Ji sir, aaj shaam tak bhej di jayegi'],
+      ['Kal office kitne baje?', 'Ji sir, 10 baje tak pahunch jayenge'],
+    ],
+    chat: [['them', 'Kal 11 baje Collector sahab ke saath meeting hai. Agenda aur attendance list abhi tak nahi aayi, jaldi bhejiye.']],
+    expect: {
+      script: 'latin',
+      words: ['ji', 'sir', 'bhej', 'abhi', 'turant'],
+      covers: [/agenda|list|attendance|bhej|send/i],
+      gender: 'neutral',
+      never: /😂|🤣|😅|🔥|\bbro\b|\byaar\b|\bbhai\b|\btu\b|\btum\b|\btera\b|\blol\b/i,
+    },
+  },
+  {
+    id: 'new-user-hindi-elder',
+    who: 'First day with Reply AI: nothing learned yet · grandmother writes Hindi',
+    chatName: 'Dadi',
+    relationship: 'grandmother',
+    past: [],
+    chat: [['them', 'बेटा, तुम्हारी परीक्षा कब है? और घर कब आओगे? सब तुम्हें याद करते हैं।']],
+    expect: {
+      script: 'devanagari',
+      covers: [/परीक्षा|पेपर|एग्ज़ाम|एग्जाम|exam/i, /घर|आऊँ|आऊं|आएँ|आएं|आना|आ\s?र|छुट्टी/],
+      never: /😂|🤣|\bbro\b|(^|[\s,])(यार|भाई|तू|तेरा|तेरी)([\s,।?!]|$)/i,
+    },
   },
 ];
 

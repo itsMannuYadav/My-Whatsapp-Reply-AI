@@ -38,10 +38,10 @@ SOUNDS LIKE YOU, NOT LIKE A CHATBOT
 
 MADE FOR REAL CONVERSATIONS
 • 13 tones: Auto, Friendly, Casual, Funny, Caring, Professional, Formal, Empathetic, Excited, Sorry, Firm, Flirty, One-liner
-• "Steer it": type what the reply should say ("say yes but after 7") and all three are rewritten around it
+• Tell it what to say: type it ("say yes but after 7") and all three are rewritten around it
 • Tell it who someone is to you (mom, boss, college group) and set a tone per chat
 • Pick WhatsApp's Reply on any message and the suggestions answer that one
-• Or pick several messages (Alt+click) and one reply answers them all together
+• Or click the messages to answer while the panel is open, and one reply covers them all
 • Group chats: reads threads, and a question tagged to you 20 messages ago still gets the answer
 • Follow-ups and conversation starters
 • Light and dark mode, keyboard shortcuts, Undo

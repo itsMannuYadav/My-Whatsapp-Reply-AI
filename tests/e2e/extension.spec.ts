@@ -145,7 +145,8 @@ test.describe.serial('My WhatsApp Reply AI', () => {
     const requestsBefore = completions().length;
     await page.keyboard.press('Alt+R');
     const cards = root.locator('.card:not(.skeleton)');
-    await expect(cards.nth(0).locator('.reply')).toHaveText('main le aaunga snacks 😎 chips + maggi done');
+    // The mock model wrote "main le aaunga": Me's gender is unknown here, so the gender-free form is shown.
+    await expect(cards.nth(0).locator('.reply')).toHaveText('hum le aayenge snacks 😎 chips + maggi done');
     await page.waitForTimeout(1200);
     expect(completions().length - requestsBefore, 'one request per Alt+R').toBe(1);
     expect(completions().at(-1)?.body?.messages?.at(-1)?.content).toContain('Priya: who is bringing snacks for the train? 😋');
@@ -154,7 +155,7 @@ test.describe.serial('My WhatsApp Reply AI', () => {
     const composer = page.locator('footer [contenteditable="true"]');
     await page.keyboard.type('mera draft');
     await page.keyboard.press('Alt+2');
-    await expect(composer).toHaveText('sab thoda thoda le aao na, main cold drinks laata hu');
+    await expect(composer).toHaveText('sab thoda thoda le aao na, hum cold drinks laate hain');
     await root.locator('.toast button', { hasText: 'Undo' }).click();
     await expect(composer).toHaveText('mera draft');
 
@@ -193,7 +194,7 @@ test.describe.serial('My WhatsApp Reply AI', () => {
     await root.locator('.fab').click();
     const cards = root.locator('.card:not(.skeleton)');
     // Nothing picked: the newest message is answered.
-    await expect(cards.nth(0).locator('.reply')).toHaveText('main le aaunga snacks 😎 chips + maggi done');
+    await expect(cards.nth(0).locator('.reply')).toHaveText('hum le aayenge snacks 😎 chips + maggi done');
     await expect(root.locator('.replying')).toBeHidden();
 
     // Reply on Aman's older message: the panel says so and the suggestions answer that message.
@@ -217,7 +218,7 @@ test.describe.serial('My WhatsApp Reply AI', () => {
     // Cancelling the Reply goes back to answering the newest message.
     await page.evaluate(() => (window as unknown as Fixture).__fixture.cancelReply());
     await expect(root.locator('.replying')).toBeHidden();
-    await expect(cards.nth(0).locator('.reply')).toHaveText('main le aaunga snacks 😎 chips + maggi done');
+    await expect(cards.nth(0).locator('.reply')).toHaveText('hum le aayenge snacks 😎 chips + maggi done');
 
     // Sending the reply clears the strip without asking Groq again.
     await page.evaluate(() => (window as unknown as Fixture).__fixture.reply(0));
@@ -325,7 +326,7 @@ test.describe.serial('My WhatsApp Reply AI', () => {
 
     // Done: the three replies answer both picked messages together.
     await strip.getByRole('button', { name: 'Done' }).click();
-    await expect(cards.nth(0).locator('.reply')).toHaveText('PR shaam tak review kar dunga, notes ka draft bhi aaj bhej dunga 👍');
+    await expect(cards.nth(0).locator('.reply')).toHaveText('PR shaam tak review kar denge, notes ka draft bhi aaj bhej denge 👍');
     await expect(strip).toContainText('Replying to 2 messages');
     await expect(strip).toContainText('from Rohit, Neha');
     const call = completions().at(-1)?.body?.messages ?? [];
@@ -360,13 +361,88 @@ test.describe.serial('My WhatsApp Reply AI', () => {
     await pr.click({ modifiers: ['Alt'] });
     await expect(strip).toContainText('2 picked');
     await page.keyboard.press('Alt+R');
-    await expect(cards.nth(0).locator('.reply')).toHaveText('PR shaam tak review kar dunga, notes ka draft bhi aaj bhej dunga 👍');
+    await expect(cards.nth(0).locator('.reply')).toHaveText('PR shaam tak review kar denge, notes ka draft bhi aaj bhej denge 👍');
     await page.keyboard.press('Alt+1');
-    await expect(page.locator('footer [contenteditable="true"]')).toHaveText('PR shaam tak review kar dunga, notes ka draft bhi aaj bhej dunga 👍');
+    await expect(page.locator('footer [contenteditable="true"]')).toHaveText('PR shaam tak review kar denge, notes ka draft bhi aaj bhej denge 👍');
     await page.keyboard.press('Enter');
-    await expect(page.locator('.msg.out').last()).toContainText('PR shaam tak review kar dunga');
+    await expect(page.locator('.msg.out').last()).toContainText('PR shaam tak review kar denge');
     await expect(numbers).toHaveCount(0);
     await expect(strip).toBeHidden();
+    await page.close();
+  });
+
+  test('with the panel open, clicking messages picks them and the replies follow by themselves', async () => {
+    const page = watch(await h.context.newPage());
+    // Tall enough that the messages clicked here all show above the open panel, as they would for
+    // someone clicking them (Playwright would otherwise scroll a message into view behind the panel).
+    await page.setViewportSize({ width: 1360, height: 1100 });
+    await page.goto('https://web.whatsapp.com/');
+    const root = panel(page);
+    await expect(root.locator('.fab')).toBeVisible();
+    await page.locator('.chat-item[data-chat="release"]').click();
+    await page.waitForTimeout(1000);
+    await root.locator('.fab').click();
+    const cards = root.locator('.card:not(.skeleton)');
+    await expect(cards).toHaveCount(3);
+    const strip = root.locator('.replying');
+    const numbers = page.locator('mwra-picks .n');
+    const pr = page.locator('.msg', { hasText: '@Mannu can you review the payment PR today?' });
+    const notes = page.locator('.msg', { hasText: 'Mannu release notes ka draft bhej dena' });
+    const meeting = page.locator('.msg', { hasText: 'meeting 4 baje?' }).first(); // ("yes 4 pm" quotes it)
+
+    // No pick button, no Done: two quick clicks pick both, the panel stays open, one request answers them.
+    // (Not the pair the pick-mode test picks: the same picks would come from the reply cache.)
+    // Scrolled up, with the message just above the panel: the "Replying to" strip the click adds
+    // makes the panel taller, and the chat moves so it doesn't cover the message.
+    const scroller = page.locator('.scroller');
+    const panelTop = async (): Promise<number> => (await root.locator('.panel').boundingBox())?.y ?? 0;
+    const bottomOf = async (l: typeof meeting): Promise<number> => {
+      const b = await l.boundingBox();
+      return (b?.y ?? 0) + (b?.height ?? 0);
+    };
+    const gap = (await panelTop()) - 6 - (await bottomOf(meeting));
+    await scroller.evaluate((el, by) => (el.scrollTop -= by), gap);
+    expect(await bottomOf(meeting)).toBeGreaterThan((await panelTop()) - 12);
+    const before = completions().length;
+    await meeting.click();
+    await expect(numbers).toHaveText(['1']);
+    await expect(strip).toContainText('Replying to Arjun');
+    await expect(root.locator('.body')).toBeVisible();
+    expect(await bottomOf(meeting), 'the clicked message stays above the panel').toBeLessThanOrEqual(await panelTop());
+    await scroller.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await notes.click();
+    await expect(numbers).toHaveText(['1', '2']);
+    await expect(strip).toContainText('Replying to 2 messages');
+    await expect(cards.nth(0).locator('.reply')).toHaveText('PR shaam tak review kar denge, notes ka draft bhi aaj bhej denge 👍');
+    await page.waitForTimeout(1200);
+    expect(completions().length - before, 'one request for both clicks').toBe(1);
+    expect(completions().at(-1)?.body?.messages?.at(-1)?.content).toContain('Picked messages (oldest first):\n1. Neha: "Mannu release notes ka draft bhej dena"\n2. Arjun: "meeting 4 baje?"');
+
+    // A second click unpicks; a click on the chat background beside a bubble (still inside the
+    // message's full-width row) and a double-click (selecting a word to copy) pick nothing.
+    await meeting.click();
+    await expect(numbers).toHaveText(['1']);
+    await expect(strip).toContainText('Replying to Neha');
+    const prRow = page.locator('[data-id]', { has: pr });
+    const rowBox = await prRow.boundingBox();
+    await prRow.click({ position: { x: (rowBox?.width ?? 0) - 40, y: (rowBox?.height ?? 0) / 2 } });
+    await page.waitForTimeout(600);
+    await expect(numbers).toHaveText(['1']);
+    await pr.dblclick();
+    await page.waitForTimeout(600);
+    await expect(numbers).toHaveText(['1']);
+
+    // With the panel closed, the chat looks as usual and clicks on messages are WhatsApp's again;
+    // the pick comes back with the panel.
+    await root.getByRole('button', { name: 'Close (Esc)' }).click();
+    await expect(root.locator('.body')).toBeHidden();
+    await expect(numbers).toHaveCount(0);
+    await pr.click();
+    await page.waitForTimeout(600);
+    await expect(numbers).toHaveCount(0);
+    await root.locator('.fab').click();
+    await expect(numbers).toHaveText(['1']);
+    await expect(strip).toContainText('Replying to Neha');
     await page.close();
   });
 
@@ -392,7 +468,7 @@ test.describe.serial('My WhatsApp Reply AI', () => {
     await page.keyboard.press('Alt+N');
     await expect.poll(chatName).toBe('Goa Trip 🏖️');
     // Wait for this chat's own suggestions: the previous chat's stay on screen for a moment.
-    await expect(cards.nth(0).locator('.reply')).toHaveText('main le aaunga snacks 😎 chips + maggi done');
+    await expect(cards.nth(0).locator('.reply')).toHaveText('hum le aayenge snacks 😎 chips + maggi done');
     // The group sits in a community, whose name the chat list shows above the group's: still the right chat.
     await page.waitForTimeout(1700);
     await expect(root.locator('.toast')).not.toContainText('Couldn’t open');

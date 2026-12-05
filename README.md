@@ -61,14 +61,14 @@ WhatsApp Web tab                         Extension service worker               
 1. **Reading.** `src/content/wa.ts` finds the open conversation, its name and whether it's a group,
    up to 80 recent messages with who sent them and which message each one replied to (threads), and
    the message you picked WhatsApp's Reply on, if any (the suggestions then answer that one).
-   `src/content/picker.ts` lets you pick several messages (pick mode, or Alt+click) for one reply
+   `src/content/picker.ts` lets you pick several messages (a click while the panel is open, or Alt+click) for one reply
    that answers them all, numbering them in a layer of its own without touching WhatsApp's page. It
    also reads the chat list for **Next chat** (Alt+N: the next chat waiting for a reply, @mentions
    first, muted ones skipped) and the "N unread messages" divider for **Catch me up** (Alt+C).
    All WhatsApp DOM knowledge lives in this one file, with several fallbacks per element, so a
    WhatsApp redesign means fixing one place.
 2. **Context.** `src/background/engine.ts` builds the request (`src/shared/prompt.ts`): your style
-   guide and statistics, the chat's relationship, notes and tone, the tone you picked, any "Steer it"
+   guide and statistics, the chat's relationship, notes and tone, the tone you picked, any "Tell it what to say"
    instruction, and a handful of your past replies to similar messages
    (`src/shared/retrieval.ts`). The conversation is picked to fit the token budget: the newest
    messages, the picked message with what was said around it, its thread, and older messages meant

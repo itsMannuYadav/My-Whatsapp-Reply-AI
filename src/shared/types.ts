@@ -50,6 +50,8 @@ export interface Settings {
   maskPII: boolean;
   /** Alt+R / Alt+1..3 / Alt+N / Alt+C inside WhatsApp Web. */
   shortcuts: boolean;
+  /** While the panel is open, a plain click on a message picks it to reply to (no pick button needed). */
+  clickToPick: boolean;
   theme: ThemePref;
   /** Set when the user finished (or skipped) onboarding. */
   onboarded: boolean;

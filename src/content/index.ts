@@ -9,7 +9,7 @@ import { pendingMessages, replyTargets } from '../shared/prompt.ts';
 import type { AppError, ChatMessage, ChatSnapshot, ContactProfile, ReplyTarget, Settings, SuggestionResult, Tone } from '../shared/types.ts';
 import css from './panel.css';
 import { Panel, type PanelAction } from './panel.ts';
-import { Picker } from './picker.ts';
+import { Picker, type PickedBy } from './picker.ts';
 import * as wa from './wa.ts';
 
 function toTarget(m: ChatMessage): ReplyTarget {
@@ -20,6 +20,8 @@ function toTarget(m: ChatMessage): ReplyTarget {
 const CHAT_SETTLE_MS = 700;
 /** Minimum spacing between automatic requests. */
 const AUTO_GAP_MS = 4000;
+/** After clicking messages to pick them, replies come once the clicking stops for this long. */
+const PICK_SETTLE_MS = 900;
 
 if (!(window as unknown as { __mwraLoaded?: boolean }).__mwraLoaded) {
   (window as unknown as { __mwraLoaded?: boolean }).__mwraLoaded = true;
@@ -67,11 +69,15 @@ function start(): void {
   /** The user is picking the messages to reply to; `pickedAtStart` tells whether the picks changed. */
   let picking = false;
   let pickedAtStart = '';
+  /** Picks the shown suggestions answer, so clicking a message and back again costs no request. */
+  let answeredPicks = '';
+  let pickTimer = 0;
 
   const picker = new Picker({
-    changed: () => onPicked(),
+    changed: (_picked, by, row) => onPicked(by, row),
     refused: (reason) => panel.showToast(reason, undefined, 2500),
     altAllowed: () => Boolean(!dead && settings?.enabled && settings.shortcuts && chat && !contact?.excluded),
+    clickAllowed: () => Boolean(!dead && settings?.enabled && settings.clickToPick && chat && !contact?.excluded && !picking && panel.isOpen()),
   });
 
   const panel = new Panel(
@@ -126,6 +132,7 @@ function start(): void {
       settings = state.settings;
       hasKey = state.hasKey;
       panel.setSetupNeeded(!hasKey);
+      panel.setClickToPick(settings.clickToPick);
       if (!chat) tone = settings.defaultTone;
     } catch (err) {
       fail(err);
@@ -307,6 +314,8 @@ function start(): void {
     if (target) snap.replyTo = target;
     const picks = picker.list();
     if (picks.length > 0) snap.picked = picks.map(toTarget);
+    clearTimeout(pickTimer);
+    answeredPicks = pickKey();
     panel.setReplyTarget(target);
     panel.setPicked(picks.length > 0 ? replyTargets(snap) : [], false);
     const seq = ++requestSeq;
@@ -388,13 +397,44 @@ function start(): void {
     }
   }
 
-  /** The user clicked a message in pick mode, or Alt+clicked one (which starts pick mode). */
-  function onPicked(): void {
+  /**
+   * The user clicked a message: with the panel open it is picked straight away and the replies
+   * follow once the clicking stops; Alt+click starts pick mode; in pick mode it is counted in.
+   */
+  function onPicked(by: PickedBy, row: HTMLElement): void {
+    if (by === 'click' && !picking) {
+      syncTargets();
+      keepAbovePanel(row);
+      clearTimeout(pickTimer);
+      pickTimer = window.setTimeout(() => {
+        if (dead || picking || !panel.isOpen() || pickKey() === answeredPicks) return;
+        if (!hasKey) return showNoKey();
+        result = null;
+        void generate(false);
+      }, PICK_SETTLE_MS);
+      return;
+    }
     if (!picking) {
       startPicking();
       pickedAtStart = '\u0000'; // the pick already happened: Done must ask afresh
     }
     syncTargets();
+  }
+
+  /**
+   * The "Replying to" strip makes the panel taller, and when the chat is scrolled up that can cover
+   * the message just clicked: the chat scrolls just enough to keep it above the panel.
+   */
+  function keepAbovePanel(row: HTMLElement): void {
+    const main = wa.getMain();
+    const list = main ? wa.messageList(main) : null;
+    if (!main || !list || !row.isConnected) return;
+    reserveSpace(main, panel.coverage());
+    const top = panel.dockedTop();
+    if (top === null) return;
+    const r = row.getBoundingClientRect();
+    const covered = r.bottom + 8 - top;
+    if (covered > 0) list.scrollTop += Math.min(covered, Math.max(0, r.top - list.getBoundingClientRect().top - 8));
   }
 
   // ------------------------------------------------------------------ catch me up
@@ -776,7 +816,9 @@ function start(): void {
     const main = wa.getMain();
     const footer = wa.getFooter(main);
     const visible = Boolean(settings?.enabled && main && footer && wa.composerVisible(footer));
-    picker.setShown(visible);
+    // Picked messages are marked only while the panel is open: closed, the chat looks as usual, and
+    // the picks come back with the panel.
+    picker.setShown(visible && (panel.isOpen() || picking));
     if (!settings?.enabled && (picking || picker.count() > 0)) {
       picking = false;
       picker.reset();

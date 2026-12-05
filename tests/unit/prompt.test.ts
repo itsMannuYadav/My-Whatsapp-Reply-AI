@@ -12,6 +12,7 @@ import {
   pendingMessages,
   pickContext,
   replyTargets,
+  scriptHint,
   summaryForReader,
   type ReplyPromptInput,
 } from '../../src/shared/prompt.ts';
@@ -130,6 +131,28 @@ describe('buildReplyPrompt', () => {
     expect(male.messages[0]!.content).toMatch(/Me is a man/);
     const unknown = buildReplyPrompt(input([{ id: '1', fromMe: false, text: 'hi' }], { examples: [] }));
     expect(unknown.messages[0]!.content).toMatch(/gender is unknown/);
+    // English chat: no reminder at the end; Hindi chat with unknown gender: reminded last.
+    expect(unknown.messages[1]!.content).not.toMatch(/gender is unknown/);
+    const hindi = buildReplyPrompt(input([{ id: '1', fromMe: false, text: 'श्रीमान, कृपया फ़ाइल आज शाम तक भेज दें।' }], { examples: [] }));
+    expect(hindi.messages[1]!.content).toMatch(/gender is unknown: gender-free verbs only/);
+    expect(male.messages[1]!.content).not.toMatch(/gender is unknown/);
+  });
+
+  it('names the script to reply in: Me’s own messages first, then theirs', () => {
+    expect(scriptHint([{ fromMe: false, text: 'बेटा, घर कब आओगे?' }])).toMatch(/written in Devanagari .* write the replies in Devanagari/);
+    expect(scriptHint([{ fromMe: false, text: 'বাবা, কখন আসবি?' }])).toMatch(/Bengali/);
+    // Me answers a Devanagari-writing parent in Hinglish: Me's own script wins.
+    expect(
+      scriptHint([
+        { fromMe: false, text: 'खाना खाया?' },
+        { fromMe: true, text: 'haan papa kha liya' },
+        { fromMe: false, text: 'कब आओगे?' },
+      ]),
+    ).toMatch(/Me writes in Latin letters/);
+    // Media placeholders and emoji say nothing about the script.
+    expect(scriptHint([{ fromMe: false, text: '[photo]' }, { fromMe: false, text: '😂😂' }])).toBe('');
+    const sys = buildReplyPrompt(input([{ id: '1', fromMe: false, text: 'दादी जी, आप कैसी हैं?' }])).messages[0]!.content;
+    expect(sys).toMatch(/This chat is written in Devanagari/);
   });
 
   it('lets Me set the verb forms in settings, overriding detection', () => {
@@ -141,7 +164,7 @@ describe('buildReplyPrompt', () => {
       buildReplyPrompt(input(chat, { examples: [], profile: { ...EMPTY_PROFILE, self: { ...EMPTY_PROFILE.self, gender } } })).messages[0]!.content;
     expect(withSelf('auto')).toMatch(/Me is a man/);
     expect(withSelf('female')).toMatch(/Me is a woman/);
-    expect(withSelf('neutral')).toMatch(/never give Me a gendered verb/);
+    expect(withSelf('neutral')).toMatch(/gender is unknown/);
   });
 
   it('never assumes religion or invents facts', () => {
@@ -162,7 +185,7 @@ describe('buildReplyPrompt', () => {
     expect(sys).toMatch(/all 3 options must answer THAT message/);
     expect(sys).not.toMatch(/reply to the latest message/);
     expect(user).toContain('Priya: who is bringing snacks? 😋');
-    expect(user).toMatch(/Replying to Aman: "flight book ho gayi sabki\?"\n\nWrite 3 options for Me's reply to that message\.$/);
+    expect(user).toMatch(/Replying to Aman: "flight book ho gayi sabki\?"\n\nWrite 3 options for Me's reply to that message\.(\n\nMe's gender is unknown.*)?$/);
 
     // The situational rules follow the picked message: a sticker gets emoji, sad news gets care.
     const sticker = buildReplyPrompt(input(messages, { snapshot: { ...snapshot, replyTo: { fromMe: false, sender: 'Aman', text: '[sticker]' } } }));

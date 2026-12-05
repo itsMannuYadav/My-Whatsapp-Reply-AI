@@ -17,7 +17,7 @@ import { BusError } from '../../src/shared/messages.ts';
 import { parseReplies } from '../../src/shared/parse.ts';
 import { pendingMessages } from '../../src/shared/prompt.ts';
 import { computeStyleStats } from '../../src/shared/style.ts';
-import { detectSelfGender, extractEmojis, stripEmojis, wordCount } from '../../src/shared/text.ts';
+import { detectSelfGender, extractEmojis, settleSelfGender, stripEmojis, wordCount } from '../../src/shared/text.ts';
 import type { ChatMessage, ChatSnapshot, ContactProfile, Example, StyleProfile } from '../../src/shared/types.ts';
 import { replyRequest } from '../../src/shared/reply-request.ts';
 import { SCENARIOS, type Scenario, type Script } from './scenarios.ts';
@@ -154,7 +154,10 @@ function check(s: Scenario, replies: { text: string }[]): Outcome['checks'] {
     const bad = texts.filter((t) => wordCount(t) > (e.maxWords ?? 0));
     out.push({ name: `≤${e.maxWords} words`, ok: bad.length === 0, detail: bad.join(' | ') });
   }
-  if (e.gender) {
+  if (e.gender === 'neutral') {
+    const bad = texts.filter((t) => detectSelfGender([t]) !== null);
+    out.push({ name: 'neutral verbs', ok: bad.length === 0, detail: bad.join(' | ') });
+  } else if (e.gender) {
     const other = e.gender === 'female' ? 'male' : 'female';
     const bad = texts.filter((t) => detectSelfGender([t]) === other);
     out.push({ name: `${e.gender} verbs`, ok: bad.length === 0, detail: bad.join(' | ') });
@@ -167,6 +170,9 @@ function check(s: Scenario, replies: { text: string }[]): Outcome['checks'] {
     const all = texts.filter((t) => e.covers?.every((re) => re.test(t))).length;
     out.push({ name: 'answers every question', ok: all >= 2, detail: `${all}/3 cover all` });
   }
+  // "aa raha/rahi hu", "मिलूँगा/मिलूँगी": hedging both genders is never what Me would send.
+  const slashed = texts.filter((t) => /[\p{L}\p{M}]{2,}\/[\p{L}\p{M}]{2,}/u.test(t));
+  out.push({ name: 'no slash forms', ok: slashed.length === 0, detail: slashed.join(' | ') });
   const prefixed = texts.filter((t) => /^(me|reply)\s*:/i.test(t));
   out.push({ name: 'clean text', ok: prefixed.length === 0 });
   return out;
@@ -236,7 +242,8 @@ async function runOne(s: Scenario): Promise<Outcome> {
   try {
     const res = await paced(() => chat(KEY, { model: MODEL, ...req.request }), req.estimatedTokens + req.request.maxTokens / 2);
     const parsed = parseReplies(res.content, s.id);
-    const replies = parsed?.suggestions.map((x) => ({ label: x.label, text: x.text })) ?? [];
+    // What the extension shows: Me's Hindi verbs settled to Me's gender as engine.ts does.
+    const replies = parsed?.suggestions.map((x) => ({ label: x.label, text: settleSelfGender(x.text, req.gender) })) ?? [];
     return {
       ...base,
       understanding: parsed?.understanding ?? '',

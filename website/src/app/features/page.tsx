@@ -107,9 +107,9 @@ export default function Features() {
           </ul>
         </Row>
 
-        <Row flip eyebrow="Steer it" icon="pencil" title="Tell it what to say, it says it your way" shot="/shots/14-tone-menu.png" alt="The tone menu open above the suggestions">
+        <Row flip eyebrow="Your words" icon="pencil" title="Tell it what to say, it says it your way" shot="/shots/14-tone-menu.png" alt="The tone menu open above the suggestions">
           <p>
-            Know what you want to say but not how? Type it in <strong className="text-ink">“Steer it…”</strong> (“say yes but after 7”, “ask if she’s feeling better”, “politely say no”) and all three replies are rewritten around it.
+            Know what you want to say but not how? Type it in the <strong className="text-ink">“Tell it what to say…”</strong> box (“say yes but after 7”, “ask if she’s feeling better”, “politely say no”) and all three replies are rewritten around it.
           </p>
         </Row>
       </div>
@@ -122,7 +122,7 @@ export default function Features() {
               ['listChecks', 'Catch me up', '200 messages in the group? One click: what’s going on, what’s asked of you (each with a Reply button), and the plans and dates.', 'brand'],
               ['chevronRight', 'Next chat (Alt+N)', 'Jumps to the next chat waiting for your reply, @mentions first, muted groups skipped. Alt+1, Enter, Alt+N: a whole inbox in minutes.', 'mint'],
               ['reply', 'Reads the whole thread', 'Sees who replied to what, keeps older messages that tag you, and answers the message you picked with Reply.', 'amber'],
-              ['pointer', 'Pick what to answer', 'Click (or Alt+click) the messages a reply should cover, from anyone and any time. One reply answers them all, the chatter stays out.', 'brand'],
+              ['pointer', 'Pick what to answer', 'With the panel open, just click the messages a reply should cover, from anyone and any time. One reply answers them all, the chatter stays out.', 'brand'],
               ['keyboard', 'Keyboard shortcuts', 'Alt+R for suggestions, Alt+1–3 to insert, Alt+N next chat, Alt+C catch up, Esc to close.', 'mint'],
               ['undo', 'Undo', 'Inserting a suggestion over your draft? One click on Undo brings your draft back.', 'mint'],
               ['moon', 'Light and dark', 'Follows WhatsApp’s theme automatically, so it never looks out of place.', 'amber'],

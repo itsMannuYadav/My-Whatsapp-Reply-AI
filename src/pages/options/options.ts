@@ -267,7 +267,7 @@ function selfBlock(): HTMLElement {
           [
             { value: 'hinglish', label: 'Hinglish' },
             { value: 'english', label: 'English' },
-            { value: 'hindi', label: 'Hindi' },
+            { value: 'hindi', label: 'हिंदी Hindi' },
             { value: 'auto', label: 'A mix' },
           ],
           self.language,
@@ -949,6 +949,11 @@ function repliesSection(): HTMLElement {
       '',
       setting('Show Reply AI on WhatsApp Web', 'The “Replies” button above the message box.', switchEl(s.enabled, (v) => void update({ enabled: v }), 'Show on WhatsApp Web')),
       setting(
+        'Click a message to reply to it',
+        'While the panel is open, click any messages in the chat and the replies answer them; click again to unpick. Links, photos and copying text work as usual.',
+        switchEl(s.clickToPick, (v) => void update({ clickToPick: v }), 'Click a message to reply to it'),
+      ),
+      setting(
         'Language',
         'Auto matches whatever you and the other person use.',
         seg<LanguagePref>(
@@ -956,7 +961,7 @@ function repliesSection(): HTMLElement {
             { value: 'auto', label: 'Auto' },
             { value: 'hinglish', label: 'Hinglish' },
             { value: 'english', label: 'English' },
-            { value: 'hindi', label: 'Hindi' },
+            { value: 'hindi', label: 'हिंदी Hindi' },
           ],
           s.language,
           (v) => void update({ language: v }),
@@ -1079,6 +1084,7 @@ function privacySection(): HTMLElement {
           h('li', { text: 'Recent messages of the open chat' }),
           h('li', { text: 'A few of your past replies as style examples' }),
           h('li', { text: 'Phone numbers, e-mails & links masked first' }),
+          h('li', { text: 'Groq is a US company: for office or government chats, check your organisation’s rules on AI tools first' }),
         ),
       ),
       h(

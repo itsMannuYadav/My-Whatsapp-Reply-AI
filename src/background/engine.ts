@@ -10,7 +10,7 @@ import { buildStyleAnalysisPrompt, buildSummaryPrompt, formatGuide, forReader, r
 import { replyRequest } from '../shared/reply-request.ts';
 import { sampleForAnalysis } from '../shared/retrieval.ts';
 import { computeStyleStats, describeStats, styleStrength } from '../shared/style.ts';
-import { estimateTokens, hash } from '../shared/text.ts';
+import { estimateTokens, hash, settleSelfGender } from '../shared/text.ts';
 import type {
   AppState,
   ChatSnapshot,
@@ -327,7 +327,7 @@ export async function suggest(raw: ChatSnapshot, tone: Tone, guidance: string, f
   }
 
   const [profile, editPrefs, corpus] = await Promise.all([store.getProfile(), store.getEditPrefs(), store.getCorpus()]);
-  const { request, estimatedTokens } = replyRequest({ snapshot, tone, guidance, settings, profile, editPrefs, contact, corpus, summary });
+  const { request, estimatedTokens, gender } = replyRequest({ snapshot, tone, guidance, settings, profile, editPrefs, contact, corpus, summary });
   lastSuggestAt = Date.now();
 
   const requestId = crypto.randomUUID();
@@ -351,7 +351,7 @@ export async function suggest(raw: ChatSnapshot, tone: Tone, guidance: string, f
   const result: SuggestionResult = {
     requestId,
     understanding: forReader(parsed.understanding, snapshot),
-    suggestions: parsed.suggestions,
+    suggestions: parsed.suggestions.map((s) => ({ ...s, text: settleSelfGender(s.text, gender) })),
     model,
     latencyMs: Math.round(performance.now() - started),
     cached: false,

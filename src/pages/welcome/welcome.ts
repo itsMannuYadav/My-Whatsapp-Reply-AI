@@ -77,7 +77,7 @@ function welcome(): HTMLElement {
       { class: 'values' },
       value('wand', 'Learns your voice', 'From your own chats and every edit you make.'),
       value('zap', 'Instant', 'Three replies in about a second, right above the message box.'),
-      value('shield', 'Private', 'Everything stays on your device. No accounts, no servers.'),
+      value('shield', 'Private', 'No accounts, no servers of ours. Only when you ask, the open chat goes to Groq.'),
     ),
     nav(null, primary('Get started', () => go(state.hasKey ? 'consent' : 'key'))),
   );
@@ -209,7 +209,7 @@ function consentStep(): HTMLElement {
       h(
         'span',
         null,
-        'Stored only in this browser — never on our servers (we have none). Phone numbers, e-mails and links are masked before anything reaches Groq. Change this any time in settings, or pause Reply AI for specific chats. ',
+        'What it learns is stored only in this browser — we have no servers. When you ask for replies, the open chat’s recent messages go to Groq, the AI service that writes them, with phone numbers, e-mails and links masked first. For office or government work, check your organisation’s rules on AI tools, and pause Reply AI for confidential chats. ',
         h('a', { href: `${SITE_URL}/privacy`, target: '_blank', rel: 'noopener', text: 'Privacy policy' }),
       ),
     ),
@@ -429,9 +429,9 @@ function done(): HTMLElement {
     h(
       'div',
       { class: 'tips' },
-      tip('keyboard', h('span', null, kb('Alt', 'R'), ' opens suggestions')),
-      tip('zap', h('span', null, kb('Alt', '1'), ' – ', h('kbd', { text: '3' }), ' inserts one')),
-      tip('pencil', 'Type in “Steer it…” to say what the reply should be about'),
+      tip('keyboard', h('span', null, kb('Alt', 'R'), ' opens suggestions, ', h('span', { class: 'nowrap' }, kb('Alt', '1'), ' – ', h('kbd', { text: '3' })), ' inserts one')),
+      tip('pointer', 'With the panel open, click a message to answer that one. Click a few, and one reply answers them all'),
+      tip('pencil', 'Type what the reply should say in the box under the suggestions, like “say yes but after 7”'),
       tip('sparkles', 'Pin Reply AI: click the puzzle icon in Chrome’s toolbar → 📌'),
     ),
     state.corpusSize > 0 ? h('div', { class: 'callout' }, icon('bulb', 18), h('span', { text: `Already learned from ${formatNumber(state.corpusSize)} of your messages.` })) : null,

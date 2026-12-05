@@ -147,7 +147,7 @@ export default function Home() {
               ['wand', 'Learns your voice', 'From your own messages and every edit you make. The more you chat, the more it sounds like you.', 'brand'],
               ['globe', 'Fluent in Hinglish', 'English, Hinglish, Roman Hindi or हिंदी, matched to each chat. It keeps your spellings: nhi, kr, acha.', 'mint'],
               ['smile', '13 tones', 'Auto, friendly, funny, caring, professional, sorry, firm… Set a default per chat, like formal for your boss.', 'amber'],
-              ['pencil', 'Steer it', '“Say yes but after 7.” Type what the reply should say and all three are rewritten around it.', 'brand'],
+              ['pencil', 'Tell it what to say', '“Say yes but after 7.” Type what the reply should say and all three are rewritten around it.', 'brand'],
               ['users', 'Knows who’s who', 'Tell it someone is your mom, your college gang or a client, and replies are pitched right.', 'mint'],
               ['keyboard', 'Keyboard first', 'Alt+R for replies, Alt+1 to 3 to insert, Alt+N for the next chat waiting on you. Your hands never leave the keyboard.', 'amber'],
             ] as const

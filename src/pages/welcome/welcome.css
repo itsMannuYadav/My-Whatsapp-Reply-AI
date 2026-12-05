@@ -438,7 +438,7 @@ body {
   border-radius: 5px;
   background: var(--brand-soft);
   color: var(--brand-ink);
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.3px;
   text-transform: uppercase;
 }
@@ -467,6 +467,10 @@ body {
 
 .tip .icon {
   color: var(--brand-ink);
+}
+
+.tip .nowrap {
+  white-space: nowrap;
 }
 
 .fine {

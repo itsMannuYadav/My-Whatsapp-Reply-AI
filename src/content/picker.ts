@@ -1,21 +1,36 @@
 /**
- * "Pick messages": the user clicks the messages a reply should cover (in pick mode, or with
- * Alt+click at any time) and the suggestions answer all of them together. Picked messages get a
- * numbered highlight drawn in a layer of our own, so WhatsApp's page is never changed.
+ * "Pick messages": the user clicks the messages a reply should cover (just clicking them while the
+ * panel is open, in pick mode, or with Alt+click at any time) and the suggestions answer all of
+ * them together. Picked messages get a numbered highlight drawn in a layer of our own, so
+ * WhatsApp's page is never changed.
  */
 import { LIMITS } from '../shared/constants.ts';
 import type { ChatMessage } from '../shared/types.ts';
 import { h } from '../ui/dom.ts';
 import * as wa from './wa.ts';
 
+/** How a pick happened: in pick mode, with Alt+click, or with a plain click while the panel is open. */
+export type PickedBy = 'mode' | 'alt' | 'click';
+
 export interface PickerEvents {
-  /** The user picked or unpicked a message in the chat. */
-  changed(picked: readonly ChatMessage[]): void;
+  /** The user picked or unpicked a message (`row`) in the chat. */
+  changed(picked: readonly ChatMessage[], by: PickedBy, row: HTMLElement): void;
   /** A click could not pick a message: why, for a toast. */
   refused(reason: string): void;
   /** Whether Alt+click picks right now (extension on, shortcuts on, a chat open). */
   altAllowed(): boolean;
+  /** Whether a plain click on a message picks it right now (the panel is open, the setting is on). */
+  clickAllowed(): boolean;
 }
+
+/**
+ * Parts of a message that do something of their own in WhatsApp: a plain click there is left to
+ * WhatsApp (links open, photos and voice notes play, the message menu opens, quotes jump).
+ */
+const OWN_CLICK = `a[href], button, [role="button"], [role="checkbox"], [role="link"], input, textarea, select, img, video, audio, canvas, [contenteditable="true"], ${wa.SELECTORS.quoted}`;
+
+/** A plain click is the second of a double-click when the next one comes this soon (selects a word). */
+const DOUBLE_CLICK_MS = 260;
 
 const CSS = `
 :host { all: initial; }
@@ -32,6 +47,10 @@ const CSS = `
 .hover {
   box-shadow: inset 0 0 0 2px rgba(109, 94, 246, 0.45);
   background: rgba(109, 94, 246, 0.06);
+}
+.hover.soft {
+  box-shadow: inset 0 0 0 1.5px rgba(109, 94, 246, 0.3);
+  background: rgba(109, 94, 246, 0.03);
 }
 .n {
   position: fixed;
@@ -63,6 +82,8 @@ export class Picker {
   private floor: number | null = null;
   private raf = 0;
   private hoverRow: HTMLElement | null = null;
+  /** A plain click waits a moment, so a double-click that selects a word doesn't pick and unpick. */
+  private clickTimer = 0;
 
   constructor(events: PickerEvents) {
     this.events = events;
@@ -143,6 +164,7 @@ export class Picker {
 
   /** A different chat opened: nothing picked, pick mode off. */
   reset(): void {
+    clearTimeout(this.clickTimer);
     this.picked = [];
     this.active = false;
     this.setHover(null);
@@ -152,16 +174,54 @@ export class Picker {
   private onClick(e: MouseEvent): void {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const viaAlt = e.altKey;
-    if (!this.active && !(viaAlt && this.events.altAllowed())) return;
+    if (!this.active && !viaAlt) {
+      this.onPlainClick(e);
+      return;
+    }
+    if (!this.active && !this.events.altAllowed()) return;
     const row = wa.rowOf(e.target instanceof Element ? e.target : null);
     if (!row) return;
     e.preventDefault();
     e.stopPropagation();
     e.stopImmediatePropagation();
-    this.toggle(row);
+    this.toggle(row, this.active ? 'mode' : 'alt');
   }
 
-  private toggle(row: HTMLElement): void {
+  /**
+   * Outside pick mode, while the panel is open, clicking a message picks it. The click still
+   * reaches WhatsApp, and clicks that mean something else are left alone: beside the bubble, on
+   * links, photos and buttons, the end of selecting text, a double-click, or WhatsApp's own
+   * "Select messages".
+   */
+  private onPlainClick(e: MouseEvent): void {
+    clearTimeout(this.clickTimer);
+    const target = e.target instanceof Element ? e.target : null;
+    const row = wa.rowOf(target);
+    if (e.detail > 1 || !this.events.clickAllowed()) return;
+    if (!row || !target || !this.onBubble(target, row) || this.ownClick(target, row)) return;
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && selection.toString().trim()) return;
+    this.clickTimer = window.setTimeout(() => {
+      if (row.isConnected && this.events.clickAllowed()) this.toggle(row, 'click');
+    }, DOUBLE_CLICK_MS);
+  }
+
+  /** On the bubble itself, not the empty chat background beside it (which is part of the row). */
+  private onBubble(target: Element, row: HTMLElement): boolean {
+    const bubble = target.closest(wa.SELECTORS.bubble);
+    if (bubble) return row.contains(bubble);
+    return row.querySelector(wa.SELECTORS.bubble) === null; // no bubble marker on this page: the whole row
+  }
+
+  private ownClick(target: Element, row: HTMLElement): boolean {
+    const own = target.closest(OWN_CLICK);
+    // An emoji drawn as an image inside the text is still the text.
+    if (own && row.contains(own) && !(own.tagName === 'IMG' && own.closest(wa.SELECTORS.text))) return true;
+    const line = row.closest('[role="row"]') ?? row;
+    return line.querySelector('[role="checkbox"], input[type="checkbox"]') !== null;
+  }
+
+  private toggle(row: HTMLElement, by: PickedBy): void {
     const id = row.dataset.id ?? '';
     const at = this.picked.findIndex((m) => m.id === id);
     if (at >= 0) {
@@ -188,12 +248,18 @@ export class Picker {
       else this.picked.push(msg);
     }
     this.render();
-    this.events.changed(this.list());
+    this.events.changed(this.list(), by, row);
   }
 
   private onHover(e: PointerEvent): void {
-    if (!this.active) return;
-    const row = wa.rowOf(e.target instanceof Element ? e.target : null);
+    const target = e.target instanceof Element ? e.target : null;
+    let row: HTMLElement | null = null;
+    if (this.active) row = wa.rowOf(target);
+    else if (this.events.clickAllowed()) {
+      // A light outline shows that clicking the message picks it (not over its links and photos).
+      row = wa.rowOf(target);
+      if (row && target && (!this.onBubble(target, row) || this.ownClick(target, row))) row = null;
+    }
     if (row !== this.hoverRow) this.setHover(row);
   }
 
@@ -216,7 +282,9 @@ export class Picker {
     const list = main ? wa.messageList(main) : null;
     const boxes: HTMLElement[] = [];
     this.hoverBox.hidden = true;
-    if (main && list && this.shown && (this.picked.length > 0 || this.active)) {
+    // The outline under the mouse: in pick mode, or while a plain click would pick (panel open).
+    const hover = this.hoverRow && (this.active || this.events.clickAllowed()) ? this.hoverRow : null;
+    if (main && list && this.shown && (this.picked.length > 0 || this.active || hover)) {
       const area = list.getBoundingClientRect();
       const clip = { top: area.top, left: area.left, right: area.right, width: area.width, bottom: this.floor === null ? area.bottom : Math.min(area.bottom, this.floor - 4) };
       const place = (row: HTMLElement, el: HTMLElement): boolean => {
@@ -243,9 +311,9 @@ export class Picker {
         else n.style.left = `${clip.right - 40}px`;
         boxes.push(n);
       });
-      const hover = this.active ? this.hoverRow : null;
       if (hover && hover.isConnected && !this.picked.some((m) => m.id === hover.dataset.id)) {
         this.hoverBox.hidden = !place(hover, this.hoverBox);
+        this.hoverBox.classList.toggle('soft', !this.active);
       }
     }
     this.layer.replaceChildren(...boxes);

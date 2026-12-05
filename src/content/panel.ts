@@ -115,6 +115,7 @@ export class Panel {
   private replyTarget: PanelTarget | null = null;
   private picked: readonly PanelTarget[] = [];
   private picking = false;
+  private clickToPick = true;
   /** The status line from before picking started, put back when picking ends with nothing new. */
   private statusBefore: { text: string; kind: StatusKind; title: string } | null = null;
   private readonly nextBtn: HTMLButtonElement;
@@ -200,7 +201,7 @@ export class Panel {
     this.dockBtn = this.iconButton('dock', 'Put back above the message box', () => this.dock());
     this.dockBtn.hidden = true;
     this.catchBtn = this.iconButton('listChecks', 'Catch me up: what’s going on and what’s asked of you (Alt+C)', () => this.handlers.action('catch-up'));
-    this.pickBtn = this.iconButton('pointer', 'Pick the messages to reply to (or Alt+click them)', () => this.handlers.action(this.picking ? 'pick-done' : 'pick'));
+    this.pickBtn = this.iconButton('pointer', this.pickTitle(), () => this.handlers.action(this.picking ? 'pick-done' : 'pick'));
     this.pickBtn.classList.add('pick-btn');
     this.pickBtn.setAttribute('aria-pressed', 'false');
     this.nextCount = h('span', { class: 'next-count', text: '' });
@@ -250,7 +251,7 @@ export class Panel {
     this.steerInput = h('input', {
       type: 'text',
       maxLength: 300,
-      placeholder: 'Steer it… e.g. “say yes but after 7”',
+      placeholder: 'Tell it what to say… e.g. “say yes but after 7”',
       attrs: { 'aria-label': 'Tell Reply AI what the reply should say', autocomplete: 'off', spellcheck: 'true' },
       on: { input: () => this.syncSteer() },
     });
@@ -510,8 +511,18 @@ export class Panel {
     this.picking = picking;
     this.root.dataset.picking = String(picking);
     this.pickBtn.setAttribute('aria-pressed', String(picking));
-    this.pickBtn.title = picking ? 'Done picking' : 'Pick the messages to reply to (or Alt+click them)';
+    this.pickBtn.title = picking ? 'Done picking' : this.pickTitle();
     this.renderStrip();
+  }
+
+  /** Whether a plain click on a message picks it while the panel is open (Settings → Replies). */
+  setClickToPick(on: boolean): void {
+    this.clickToPick = on;
+    if (!this.picking) this.pickBtn.title = this.pickTitle();
+  }
+
+  private pickTitle(): string {
+    return this.clickToPick ? 'Pick messages to reply to: just click them in the chat while this panel is open' : 'Pick the messages to reply to (or Alt+click them)';
   }
 
   isPicking(): boolean {

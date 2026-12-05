@@ -72,6 +72,13 @@ export const FAQS: Faq[] = [
   },
   {
     group: 'Privacy & safety',
+    q: 'Can I use it for office or government work?',
+    a: [
+      'Check your organisation’s rules on AI tools first. Groq is a US company, and the open chat’s recent messages go to it when you ask for replies (phone numbers, e-mails and links are masked, but names and the rest of the text are not). For confidential chats, use “Pause for this chat” so Reply AI never reads them. For everyday office messages, the Formal and Professional tones keep replies respectful: “Ji sir”, “आप”, no slang.',
+    ],
+  },
+  {
+    group: 'Privacy & safety',
     q: 'Will WhatsApp ban me for using it?',
     a: [
       'Reply AI does not automate WhatsApp: it never sends messages, never reads chats in the background, and never touches your phone. It only fills the message box when you click a suggestion, the same as pasting text. That said, it is an independent tool, not made or approved by WhatsApp, so use it the way you would type normally.',
@@ -102,7 +109,7 @@ export const FAQS: Faq[] = [
     group: 'Using it',
     q: 'What are the keyboard shortcuts?',
     a: [
-      'Alt+R opens the suggestions (or refreshes them). Alt+1, Alt+2 and Alt+3 insert a suggestion. Alt+N opens the next chat waiting for your reply (chats that @mention you first, muted ones skipped), and Alt+C catches you up on the open chat. Alt+click a message to pick it for your reply (pick several and one reply answers them all). Esc closes the panel. Alt+Shift+R opens the suggestions too, and from any other tab it jumps to WhatsApp Web. You can change it at chrome://extensions/shortcuts.',
+      'Alt+R opens the suggestions (or refreshes them). Alt+1, Alt+2 and Alt+3 insert a suggestion. Alt+N opens the next chat waiting for your reply (chats that @mention you first, muted ones skipped), and Alt+C catches you up on the open chat. Alt+click a message to pick it for your reply even with the panel closed (with it open, a plain click does it). Esc closes the panel. Alt+Shift+R opens the suggestions too, and from any other tab it jumps to WhatsApp Web. You can change it at chrome://extensions/shortcuts.',
     ],
   },
   {
@@ -124,21 +131,21 @@ export const FAQS: Faq[] = [
     group: 'Using it',
     q: 'Can one reply answer several messages?',
     a: [
-      'Yes. Click the pick button in the panel (the little pointer), or Alt+click a message, then click every message the reply should cover: Rohit’s question from the morning, Neha’s request after lunch, even something you said earlier. They get numbers in the chat, and when you click Done all three suggestions answer them together in one message, leaving out the chatter you didn’t pick. Sending the reply clears the picks.',
+      'Yes. With the panel open, just click every message the reply should cover: Rohit’s question from the morning, Neha’s request after lunch, even something you said earlier (click again to unpick). They get numbers in the chat, and a moment after your last click all three suggestions answer them together in one message, leaving out the chatter you didn’t pick. Links, photos and copying text work as usual, and sending the reply clears the picks. Prefer clicks to stay WhatsApp’s? Turn off “Click a message to reply to it” in Settings and use the pick button or Alt+click instead.',
     ],
   },
   {
     group: 'Using it',
     q: 'Can I tell it what to say?',
     a: [
-      'Yes. Type an instruction in the “Steer it…” box, like “say yes but after 7” or “politely decline”, and it rewrites all three replies around it. You can also pick one of 13 tones, set a default tone per chat, and note who someone is to you (“college friend”, “boss”, “mom”).',
+      'Yes. Type an instruction in the “Tell it what to say…” box, like “say yes but after 7” or “politely decline”, and it rewrites all three replies around it. You can also pick one of 13 tones, set a default tone per chat, and note who someone is to you (“college friend”, “boss”, “mom”).',
     ],
   },
   {
     group: 'Using it',
     q: 'Does it understand Hindi and Hinglish?',
     a: [
-      'Yes, that is what it was designed around. It replies in whatever mix you use: English, Hinglish, Roman Hindi or Devanagari, and it copies your spellings (“nhi”, “kr”, “acha”) rather than correcting them.',
+      'Yes, that is what it was designed around. It replies in whatever mix you use: English, Hinglish, Roman Hindi or Devanagari, and it copies your spellings (“nhi”, “kr”, “acha”) rather than correcting them. A chat in Devanagari gets Devanagari replies from day one. Set “In Hindi, I say” in Settings → My style so verbs match you (“aa rahi hu” or “aa raha hu”); until it knows, replies stay neutral (“bhej denge”). The extension’s own screens are in English for now.',
     ],
   },
   {

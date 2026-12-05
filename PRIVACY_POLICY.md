@@ -45,7 +45,7 @@ Your preferences, and simple counters such as how many suggestions you requested
 
 Reply AI uses [Groq](https://groq.com) to generate text. Requests go from your browser straight to Groq's API using **your own** API key; they do not pass through any server run by the developer.
 
-- **When suggestions are made** (see "Messages in the chat you have open" above): the recent messages of the open chat (with sender names in group chats), your style guide and habits, a few of your past messages as examples, the chat's relationship note and tone, and any instruction you typed in "Steer it…".
+- **When suggestions are made** (see "Messages in the chat you have open" above): the recent messages of the open chat (with sender names in group chats), your style guide and habits, a few of your past messages as examples, the chat's relationship note and tone, and any instruction you typed in "Tell it what to say…".
 - **When your style is analysed**: a sample of up to 160 of your own messages and their statistics. This happens when you click "Analyse my style", and automatically (if "Refresh my style profile automatically" is on) once enough messages have been learned, then about once a day at most as the collection grows.
 
 With **Mask personal details** on (the default), phone numbers, e-mail and UPI ids, links, card numbers and one-time codes are replaced with placeholders before anything is sent. Groq processes this data to return a response under its own terms and privacy policy, which you accept when you create your Groq account: see [groq.com/privacy-policy](https://groq.com/privacy-policy/).

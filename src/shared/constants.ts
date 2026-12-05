@@ -244,6 +244,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoRefreshStyle: true,
   maskPII: true,
   shortcuts: true,
+  clickToPick: true,
   theme: 'system',
   onboarded: false,
   learningConsent: false,

@@ -180,6 +180,141 @@ export function detectAddressedGender(texts: readonly string[]): 'female' | 'mal
   return weigh(texts, FEMALE_YOU, MALE_YOU);
 }
 
+/** Masculine / feminine endings of the same Hindi word ("leta/leti", "गया/गई"). */
+const GENDER_ENDINGS: readonly [masc: string, fem: string][] = [
+  ['a', 'i'],
+  ['aa', 'ii'],
+  ['a', 'ee'],
+  ['ा', 'ी'],
+  ['या', 'ई'],
+];
+
+/** Verb forms that, without "hoon" after them, still speak about Me: futures and a few perfects. */
+const SELF_VERB = /(?:unga|oonga|uga|ूँगा|ूंगा|ऊँगा|ऊंगा)$|^(?:raha|rha|gaya|gya|tha|sakta|paya|paaya|chuka|रहा|गया|था|सकता|पाया|चुका)$/i;
+
+/** First-person future endings, always about Me: [masculine, feminine, gender-free plural]. */
+const FUTURE_ENDINGS: readonly [string, string, string][] = [
+  ['oonga', 'oongi', 'enge'],
+  ['unga', 'ungi', 'enge'],
+  ['ऊँगा', 'ऊँगी', 'एँगे'],
+  ['ऊंगा', 'ऊंगी', 'एंगे'],
+  ['ूँगा', 'ूँगी', 'ेंगे'],
+  ['ूंगा', 'ूंगी', 'ेंगे'],
+];
+/** Whole words that are Me's only with "hoon" after them ("aa rahi hoon", "थक गया हूँ"). */
+const AUX_WORDS: readonly [string, string, string][] = [
+  ['raha', 'rahi', 'rahe'],
+  ['rha', 'rhi', 'rhe'],
+  ['gaya', 'gayi', 'gaye'],
+  ['gya', 'gyi', 'gye'],
+  ['aaya', 'aayi', 'aaye'],
+  ['chuka', 'chuki', 'chuke'],
+  ['रहा', 'रही', 'रहे'],
+  ['गया', 'गई', 'गए'],
+  ['आया', 'आई', 'आए'],
+  ['चुका', 'चुकी', 'चुके'],
+];
+/** Habitual endings, Me's with "hoon" after them ("leta hoon", "करती हूँ"). */
+const AUX_ENDINGS: readonly [string, string, string][] = [
+  ['ta', 'ti', 'te'],
+  ['ता', 'ती', 'ते'],
+];
+/** Words that look like those verbs but aren't ("pati hu", "lungi"). */
+const NOT_VERBS: ReadonlySet<string> = new Set(['pati', 'beti', 'poti', 'naati', 'beta', 'pota', 'naata', 'rishta', 'data', 'lungi', 'पति', 'बेटी', 'बेटा']);
+
+type Inflection = 'male' | 'female' | 'neutral';
+
+/** The same verb for another speaker: "leta" → "leti" / "lete", "दूँगा" → "दूँगी" / "देंगे". Null if it isn't one. */
+function inflect(word: string, to: Inflection, withAux: boolean): string | null {
+  const lower = word.toLowerCase();
+  if (NOT_VERBS.has(lower)) return null;
+  const pick = (forms: readonly [string, string, string]): string => (to === 'male' ? forms[0] : to === 'female' ? forms[1] : forms[2]);
+  const build = (stem: string, ending: string): string => {
+    const out = `${stem}${/^[a-z]/i.test(stem) && /[aeiou]$/i.test(stem) && ending.startsWith('e') ? 'y' : ''}${ending}`;
+    return /^[A-Z]/.test(word) ? out.charAt(0).toUpperCase() + out.slice(1) : out;
+  };
+  for (const forms of FUTURE_ENDINGS) {
+    for (const ending of [forms[0], forms[1]]) {
+      if (lower.endsWith(ending) && lower.length > ending.length) return build(word.slice(0, -ending.length), pick(forms));
+    }
+  }
+  if (!withAux) return null;
+  for (const forms of AUX_WORDS) if (lower === forms[0] || lower === forms[1]) return build('', pick(forms));
+  for (const forms of AUX_ENDINGS) {
+    for (const ending of [forms[0], forms[1]]) {
+      if (lower.endsWith(ending) && lower.length - ending.length >= 2) return build(word.slice(0, -ending.length), pick(forms));
+    }
+  }
+  return null;
+}
+
+function splitGenderPair(a: string, b: string): [masc: string, fem: string] | null {
+  // "raha/i": the second half is only the ending.
+  if (b === 'i' || b === 'ी') b = a.slice(0, -1) + b;
+  for (const [x, y] of [
+    [a, b],
+    [b, a],
+  ] as const) {
+    for (const [m, f] of GENDER_ENDINGS) {
+      if (x.toLowerCase().endsWith(m) && y.toLowerCase().endsWith(f) && x.slice(0, -m.length).toLowerCase() === y.slice(0, -f.length).toLowerCase() && x.length - m.length >= 1) {
+        return [x, y];
+      }
+    }
+  }
+  return null;
+}
+
+/** The gender-free (respectful plural) form of a masculine Hindi verb: dunga → denge, tha → the. */
+function neutralForm(masc: string): string {
+  const known = inflect(masc, 'neutral', true);
+  if (known) return known;
+  const ends = (s: string): boolean => masc.toLowerCase().endsWith(s);
+  if (ends('uga')) return `${masc.slice(0, -3)}enge`;
+  if (ends('या')) return `${masc.slice(0, -2)}ए`;
+  if (ends('ा')) return `${masc.slice(0, -1)}े`;
+  if (ends('aa')) return `${masc.slice(0, -2)}e`;
+  if (ends('a')) return `${masc.slice(0, -1)}e`;
+  return masc;
+}
+
+const pluralAux = (aux: string): string => aux.replace(/\S+$/, (w) => (/^[a-z]/i.test(w) ? 'hain' : 'हैं'));
+
+/**
+ * Makes Me's own Hindi verbs agree with Me's gender, whatever the model wrote. Models slip into the
+ * masculine even when told Me is a woman ("book kar leta hu"), and when Me's gender is unknown they
+ * default to it or hedge with both forms ("dekh leta/leti hoon", "मिलूँगा/मिलूँगी"), which nobody
+ * sends. Only unmistakably first-person forms change: futures ("karunga", "दूँगी") and "-ta / raha /
+ * gaya + hoon". With a known gender they take Me's form; otherwise the gender-free respectful one
+ * ("dekh lete hain", "मिलेंगे", "hum aa rahe hain"). "beta/beti", "kaisa/kaisi hai" are left alone.
+ */
+export function settleSelfGender(text: string, gender: 'female' | 'male' | null): string {
+  if (!/\/|unga|ungi|oong|ूँग|ूंग|ऊँग|ऊंग|\bh(?:oo?n?|u|un)\b|हूँ|हूं|हू/i.test(text)) return text;
+  const MARK = '\u0001';
+  const to: Inflection = gender ?? 'neutral';
+  const settled = text.replace(
+    /(?<![\p{L}\p{M}])([\p{L}\p{M}]+)(?:\/([\p{L}\p{M}]+))?((?:\s+(?:hoon|hun|hu|hoo|हूँ|हूं|हू))(?![\p{L}\p{M}]))?/gu,
+    (whole, a: string, b: string | undefined, aux: string | undefined = '') => {
+      if (b !== undefined) {
+        const pair = splitGenderPair(a, b);
+        // Only Me's own verbs: "beta/beti", "kaisa/kaisi hai" or "uska/uski" are about someone else.
+        if (!pair || !(aux || SELF_VERB.test(pair[0]))) return whole;
+        if (gender) return `${gender === 'male' ? pair[0] : pair[1]}${aux}`;
+        return `${MARK}${neutralForm(pair[0])}${pluralAux(aux)}`;
+      }
+      const next = inflect(a, to, aux !== '');
+      if (next === null || next === a) return whole;
+      return to === 'neutral' ? `${MARK}${next}${pluralAux(aux)}` : `${next}${aux}`;
+    },
+  );
+  // "main aa rahe hain" → "hum aa rahe hain": only the "I" just before a rewritten verb.
+  return settled
+    .replace(new RegExp(`(^|[\\s,.!?।])(main|mai|मैं)((?:\\s+[\\p{L}\\p{M}]+){0,3}\\s+)${MARK}`, 'giu'), (_w, pre: string, pron: string, gap: string) => {
+      const hum = pron === 'मैं' ? 'हम' : pron[0] === 'M' ? 'Hum' : 'hum';
+      return `${pre}${hum}${gap}`;
+    })
+    .replaceAll(MARK, '');
+}
+
 /** True when a message is only emoji (a reaction), ignoring spaces. */
 export function isEmojiOnly(text: string): boolean {
   return hasEmoji(text) && stripEmojis(text).replace(/[\s️‍]/g, '') === '';

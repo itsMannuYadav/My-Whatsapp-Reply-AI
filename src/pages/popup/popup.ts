@@ -205,7 +205,7 @@ function usage(state: AppState): HTMLElement {
       { class: 'usage' },
       h('div', { class: 'stat' }, h('strong', { text: formatNumber(u.requests) }), h('span', { text: 'suggestions' })),
       h('div', { class: 'stat' }, h('strong', { text: formatNumber(u.insertions) }), h('span', { text: 'replies used' })),
-      h('div', { class: 'stat' }, h('strong', { text: formatNumber(u.tokens) }), h('span', { text: 'tokens' })),
+      h('div', { class: 'stat', attrs: { title: 'Tokens are how the AI measures text: roughly one per short English word, more for Hindi and other Indian scripts.' } }, h('strong', { text: formatNumber(u.tokens) }), h('span', { text: 'tokens' })),
     ),
     fresh && rl.remainingRequests !== undefined
       ? h(

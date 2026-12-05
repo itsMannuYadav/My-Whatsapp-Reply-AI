@@ -30,6 +30,8 @@ export interface ReplyRequest {
   };
   estimatedTokens: number;
   contextCount: number;
+  /** Me's gender as the prompt states it, for settleSelfGender on the replies. */
+  gender: 'female' | 'male' | null;
 }
 
 export function replyRequest(input: ReplyRequestInput): ReplyRequest {
@@ -66,5 +68,6 @@ export function replyRequest(input: ReplyRequestInput): ReplyRequest {
     request: { messages: prompt.messages, temperature: settings.temperature, maxTokens: LIMITS.replyMaxTokens, schema: REPLY_SCHEMA },
     estimatedTokens: prompt.estimatedTokens,
     contextCount: prompt.contextCount,
+    gender: prompt.gender,
   };
 }

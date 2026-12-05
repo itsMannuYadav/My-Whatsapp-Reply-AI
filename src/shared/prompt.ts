@@ -52,6 +52,8 @@ export interface BuiltPrompt {
   estimatedTokens: number;
   /** Conversation messages that made it into the prompt. */
   contextCount: number;
+  /** Me's gender as the prompt states it (null: unknown or kept neutral), for settleSelfGender. */
+  gender: 'female' | 'male' | null;
 }
 
 export const REPLY_SCHEMA = {
@@ -127,8 +129,58 @@ const LENGTH_RULE: Record<LengthPref, string> = {
 const GENDER_RULE = {
   female: 'Me is a woman: when Me speaks about herself in Hindi, Urdu, Punjabi or Marathi use feminine forms (main aa rahi hu, karungi, thak gayi; mi yete).',
   male: 'Me is a man: when Me speaks about himself in Hindi, Urdu, Punjabi or Marathi use masculine forms (main aa raha hu, karunga, thak gaya; mi yeto).',
-  unknown: 'Me\'s gender is unknown: in Hindi-type languages never give Me a gendered verb (not raha/rahi, karunga/karungi, gaya/gayi, lunga/lungi); rephrase ("kar denge", "abhi nikalte hain", "pakka", "done").',
+  unknown: 'Me\'s gender is unknown: in Hindi-type languages (Devanagari too) never give Me a gendered verb (not raha/rahi, karunga/karungi, gaya/gayi), nor both with a slash; rephrase ("kar denge", "abhi nikalte hain", "pakka", "done").',
 } as const;
+
+/** Native scripts a chat can be written in, for the script hint (Latin is the fallback). */
+const SCRIPTS: readonly [name: string, re: RegExp][] = [
+  ['Devanagari (देवनागरी)', /[ऀ-ॿ]/],
+  ['Bengali-Assamese script (বাংলা)', /[ঀ-৿]/],
+  ['Gurmukhi (ਗੁਰਮੁਖੀ)', /[਀-੿]/],
+  ['Gujarati script (ગુજરાતી)', /[઀-૿]/],
+  ['Odia script (ଓଡ଼ିଆ)', /[଀-୿]/],
+  ['Tamil script (தமிழ்)', /[஀-௿]/],
+  ['Telugu script (తెలుగు)', /[ఀ-౿]/],
+  ['Kannada script (ಕನ್ನಡ)', /[ಀ-೿]/],
+  ['Malayalam script (മലയാളം)', /[ഀ-ൿ]/],
+];
+const LATIN = 'Latin letters';
+
+function scriptOf(text: string): string | null {
+  // Media and privacy placeholders ("[photo]", "[number]") are written by the extension, not typed.
+  const typed = text.replace(/\[[^\]]*\]/g, ' ');
+  for (const [name, re] of SCRIPTS) if (re.test(typed)) return name;
+  return /\p{Script=Latin}{2,}/u.test(typed) ? LATIN : null;
+}
+
+/** The script most of these messages use (two thirds of the last six that have one), or null. */
+function mainScript(texts: readonly string[]): string | null {
+  const seen = texts.map(scriptOf).filter((s): s is string => s !== null).slice(-6);
+  const counts = new Map<string, number>();
+  for (const s of seen) counts.set(s, (counts.get(s) ?? 0) + 1);
+  for (const [script, n] of counts) if (n * 3 >= seen.length * 2) return script;
+  return null;
+}
+
+/**
+ * Words only Hindi uses, in Latin letters or Devanagari: Marathi ("ahe", "kay"), Bengali ("ki",
+ * "ache") and Punjabi ("hai", "rahe ne", "hun") don't, so a Hindi example given to those chats
+ * can't pull them into Hindi. (Punjabi in Gurmukhi and Marathi in Devanagari share none of these.)
+ */
+const HINDI_MARKER = /(?:^|[^\p{L}\p{M}])(?:hain|hoon|kya|mujhe|tumhe|aapko|dijiye|kijiye|bhejiye|karenge|karoge|karega|karegi|hoga|hogi|kyunki|है|हैं|हूँ|हूं|क्या|रहा|रही|रहे|गया|गई|दें|करें|कीजिए|दीजिए|भेजिए|तुम्हारी|तुम्हारा|आपको)(?![\p{L}\p{M}])/iu;
+
+/**
+ * Spells out which script the replies go in, following the language rule's order (Me's own
+ * messages here, then theirs), so a chat in Devanagari or Tamil isn't answered in Latin letters
+ * just because the rules' examples are romanised.
+ */
+export function scriptHint(messages: readonly { fromMe: boolean; text: string }[]): string {
+  const mine = mainScript(messages.filter((m) => m.fromMe).map((m) => m.text));
+  const theirs = mainScript(messages.filter((m) => !m.fromMe).map((m) => m.text));
+  // Replies are in Latin letters anyway when the whole chat is: saying so only costs tokens.
+  if (mine && (mine !== LATIN || (theirs && theirs !== LATIN))) return ` In this chat Me writes in ${mine}: write the replies in ${mine} too.`;
+  return !mine && theirs && theirs !== LATIN ? ` This chat is written in ${theirs}: write the replies in ${theirs} too.` : '';
+}
 
 /** Media placeholders written by the WhatsApp reader (see content/wa.ts). */
 const MEDIA = /^(?:\[forwarded\]\s*)?\[(?:photo|video|voice message|sticker|gif|document|audio|location|contact|poll|view once)\]$/i;
@@ -487,7 +539,7 @@ export function buildReplyPrompt(input: ReplyPromptInput): BuiltPrompt {
         : snapshot.isGroup
           ? 'Group chat: reply to the latest message(s) aimed at Me (by name, @mention or replying to Me) or at the whole group; ignore side conversations between others.'
           : 'Reply to the latest message(s) from Them, using the whole conversation for context.',
-    LANGUAGE_RULE[input.language],
+    input.language === 'auto' ? LANGUAGE_RULE.auto + scriptHint(snapshot.messages) : LANGUAGE_RULE[input.language],
     GENDER_RULE[gender ?? 'unknown'],
     'Address people the way this chat does (aap/ji vs tu/tum, Mama ji, Didi, Sir, bhai) and keep that respect level.',
     LENGTH_RULE[input.replyLength],
@@ -539,8 +591,8 @@ export function buildReplyPrompt(input: ReplyPromptInput): BuiltPrompt {
       ? `Asked of Me (not answered yet, oldest first):\n${forMe.map((m) => `- ${speaker(m, true)}: "${truncate(clean(m.text, mask), 300)}"`).join('\n')}`
       : '';
 
-  // Several picked messages: each keeps a fair share of ~2,400 characters.
-  const each = Math.max(160, Math.min(600, Math.floor(2400 / Math.max(1, several.length))));
+  // Several picked messages: each keeps a fair share of ~2,200 characters.
+  const each = Math.max(160, Math.min(600, Math.floor(2200 / Math.max(1, several.length))));
   const pickedBlock =
     several.length > 0
       ? `Picked messages (oldest first):\n${several
@@ -555,8 +607,15 @@ export function buildReplyPrompt(input: ReplyPromptInput): BuiltPrompt {
     if (m?.id) marks.set(m.id, several.length > 0 ? `picked (${i + 1})` : 'Me is replying to this');
   });
 
+  // Models default to masculine Hindi verbs and the rule alone doesn't stop them: in a Hindi chat
+  // it is repeated last, with examples (which would pull a Marathi or Bengali chat into Hindi).
+  const genderReminder =
+    !gender && snapshot.messages.slice(-12).some((m) => HINDI_MARKER.test(m.text))
+      ? 'Me\'s gender is unknown: gender-free verbs only ("bhej denge", "भेज देंगे"), never "dunga", "दूँगा" or both forms with a slash.'
+      : '';
+
   // Examples get what is left after the fixed parts and a fair share for the conversation, capped.
-  const fixedTokens = estimateTokens(systemText) + estimateTokens(targetLine) + estimateTokens(forMeBlock) + estimateTokens(pickedBlock) + 120;
+  const fixedTokens = estimateTokens(systemText) + estimateTokens(targetLine) + estimateTokens(forMeBlock) + estimateTokens(pickedBlock) + estimateTokens(genderReminder) + 120;
   const convTokensWanted = estimateTokens(formatConversation(snapshot, picked, mask, marks));
   const exampleBudget = Math.max(0, Math.min(LIMITS.exampleTokens, budget - fixedTokens - Math.min(convTokensWanted, 900)));
   const examples: Example[] = [];
@@ -572,7 +631,7 @@ export function buildReplyPrompt(input: ReplyPromptInput): BuiltPrompt {
   }
 
   // Conversation: drop the oldest, least important messages until the whole prompt fits.
-  const room = budget - estimateTokens(systemText) - estimateTokens(targetLine) - estimateTokens(forMeBlock) - estimateTokens(pickedBlock) - 100;
+  const room = budget - estimateTokens(systemText) - estimateTokens(targetLine) - estimateTokens(forMeBlock) - estimateTokens(pickedBlock) - estimateTokens(genderReminder) - 100;
   const items = trimContext(picked, (xs) => estimateTokens(formatConversation(snapshot, xs, mask, marks)) <= room);
   const conversation = items.map((x) => x.m);
 
@@ -610,6 +669,7 @@ export function buildReplyPrompt(input: ReplyPromptInput): BuiltPrompt {
   if (guidance) {
     user.push(`Me wants the reply to say/do this: "${truncate(clean(guidance, false), 300)}". All 3 options must do that, in Me's voice, in different ways.`);
   }
+  if (genderReminder) user.push(genderReminder);
 
   const messages: ChatTurn[] = [
     { role: 'system', content: systemText },
@@ -619,6 +679,7 @@ export function buildReplyPrompt(input: ReplyPromptInput): BuiltPrompt {
     messages,
     estimatedTokens: messages.reduce((s, m) => s + estimateTokens(m.content), 0),
     contextCount: conversation.length,
+    gender: gender ?? null,
   };
 }
 

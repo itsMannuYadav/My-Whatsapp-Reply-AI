@@ -9,6 +9,7 @@ import {
   hash,
   isEmojiOnly,
   normalizedTokens,
+  settleSelfGender,
   similarity,
   stripEmojis,
   truncate,
@@ -111,6 +112,42 @@ describe('self gender', () => {
     expect(detectSelfGender(['ok', 'haan kal milte hain', 'see you'])).toBeNull();
     expect(detectSelfGender(['wo aa rahi hai'])).toBeNull();
     expect(detectSelfGender(['aa rahi hu', 'aa raha hu'])).toBeNull();
+  });
+
+  it('settles replies that hedge with both forms ("leta/leti")', () => {
+    // Known gender: the right half.
+    expect(settleSelfGender('abhi dekh leta/leti hoon', 'female')).toBe('abhi dekh leti hoon');
+    expect(settleSelfGender('kal aaunga/aaungi pakka', 'male')).toBe('kal aaunga pakka');
+    expect(settleSelfGender('घर आकर मिलूँगा/मिलूँगी', 'female')).toBe('घर आकर मिलूँगी');
+    // Unknown: the respectful plural, with "hum" for "main".
+    expect(settleSelfGender('Ji sir, abhi dekh leta/leti hoon, shaam tak bhej dunga/dungi', null)).toBe('Ji sir, abhi dekh lete hain, shaam tak bhej denge');
+    expect(settleSelfGender('Main aa raha/rahi hoon', null)).toBe('Hum aa rahe hain');
+    expect(settleSelfGender('मैं आ रहा/रही हूँ', null)).toBe('हम आ रहे हैं');
+    expect(settleSelfGender('उसके बाद घर आऊँगा/आऊँगी, सबको मिलूँगा/मिलूँगी', null)).toBe('उसके बाद घर आएँगे, सबको मिलेंगे');
+    expect(settleSelfGender('thak gaya/gayi yaar', null)).toBe('thak gaye yaar');
+    // Not about Me, or not a gender pair: untouched.
+    for (const t of ['beta/beti kaisa/kaisi hai?', 'uska/uski number bhej do', 'and/or 24/7 AC/DC']) {
+      expect(settleSelfGender(t, null)).toBe(t);
+      expect(settleSelfGender(t, 'female')).toBe(t);
+    }
+  });
+
+  it('makes Me’s own verbs agree with Me’s gender when the model slips', () => {
+    // Told Me is a woman, the model still wrote the masculine.
+    expect(settleSelfGender('show bata de, main book kar leta hu 🙏', 'female')).toBe('show bata de, main book kar leti hu 🙏');
+    expect(settleSelfGender('Office se free ho jaunga, shaam tak bata dunga', 'female')).toBe('Office se free ho jaungi, shaam tak bata dungi');
+    expect(settleSelfGender('मैं आ रही हूँ, कल बताऊँगी', 'male')).toBe('मैं आ रहा हूँ, कल बताऊँगा');
+    expect(settleSelfGender('Raha hu yaar', 'female')).toBe('Rahi hu yaar');
+    // Unknown gender: the gender-free respectful form.
+    expect(settleSelfGender('जी सर, टिप्पणी भेज देंगे। बैठक के लिए तैयार रहूँगा।', null)).toBe('जी सर, टिप्पणी भेज देंगे। बैठक के लिए तैयार रहेंगे।');
+    expect(settleSelfGender('main sochta hoon wo aate hain', null)).toBe('hum sochte hain wo aate hain');
+    expect(settleSelfGender('kal aaunga pakka', null)).toBe('kal aayenge pakka');
+    // Already right, or not a first-person verb: untouched.
+    for (const t of ['main bhi hu', 'main yahi hu', 'main uska pati hu', 'wo aa raha hai', 'nayi lungi li hai', 'bhej denge, aa rahe hain', 'thak gaya yaar']) {
+      expect(settleSelfGender(t, 'female')).toBe(t);
+      expect(settleSelfGender(t, null)).toBe(t);
+    }
+    expect(settleSelfGender('main aa rahi hu', 'female')).toBe('main aa rahi hu');
   });
 });
 
